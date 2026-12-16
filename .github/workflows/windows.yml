@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -r requirements.txt
+      - run: python -m pip install -r requirements.txt Pillow==11.3.0
       - run: python -m compileall -q main.py engine.py ingest.py
       - run: python main.py --self-test
       - name: Fetch FFmpeg
@@ -27,9 +27,18 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           python -c "import ast,base64,io; from PIL import Image; t=ast.parse(open('main.py',encoding='utf-8').read()); b=next(n.value.value for n in t.body if isinstance(n,ast.Assign) and any(isinstance(x,ast.Name) and x.id=='LOGO' for x in n.targets)); Image.open(io.BytesIO(base64.b64decode(b))).save('app.ico')"
+          if (!(Test-Path app.ico)) { throw 'Icon generation failed' }
           flet pack main.py --icon app.ico --name MDO-Tools --add-binary "ffmpeg.exe;." --add-binary "ffprobe.exe;."
           if (!(Test-Path dist/MDO-Tools.exe)) { throw "EXE missing" }
+      - name: Verify packaged executable
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path dist/MDO-Tools.exe) -ArgumentList '--self-test' -PassThru
+          if (!$p.WaitForExit(120000)) { $p.Kill(); throw 'Packaged self-test timed out' }
+          if ($p.ExitCode -ne 0) { throw "Packaged self-test failed: $($p.ExitCode)" }
       - uses: actions/upload-artifact@v4
         with:
           name: MDO-Tools-Windows
