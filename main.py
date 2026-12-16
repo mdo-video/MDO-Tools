@@ -247,6 +247,27 @@ def self_test():
         except FileExistsError: pass
         else: raise AssertionError("Collisione non bloccata")
         assert (dst / "footage" / "clip.mp4").read_bytes() == b"test"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        sd = root / "sd"
+        clips = sd / en.SONY_CLIP_DIR
+        clips.mkdir(parents=True)
+        (clips / "FX300001.MP4").write_bytes(b"clip")
+        (clips / "FX300001M01.XML").write_bytes(b"xml")
+        model, plan = ingest.plan_card(sd, "FX30")
+        assert model == "FX30" and len(plan) == 2
+        job = root / "job"
+        assert ingest.execute_plan(sd, job, plan, None, threading.Event(), lambda *a: None) == 2
+        camera = job / "footage" / "FX30"
+        assert ingest.organize(camera, threading.Event()) == 1
+        assert (camera / "XML" / "FX300001M01.XML").read_bytes() == b"xml"
+        assert (clips / "FX300001M01.XML").exists()
+        drone = root / "drone" / en.DJI_DCIM_DIR
+        drone.mkdir(parents=True)
+        (drone / "a.OSV").write_bytes(b"360")
+        (drone / "a.WAV").write_bytes(b"audio")
+        model, plan = ingest.plan_card(root / "drone", "OSMO 360")
+        assert any(str(rel).replace(chr(92), "/") == "footage/OSMO 360/audio 360/a.WAV" for _, rel in plan)
     print("Self-test OK")
 
 if __name__ == "__main__":
