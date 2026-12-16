@@ -8,8 +8,11 @@ from pathlib import Path
 import threading
 import flet as ft
 import engine as en
+import ingest
+import time
+LOGO = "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"
 
-VERSION = "8.0.0-alpha.1"
+VERSION = "8.0.0-alpha.2"
 SEED = "#2DD4BF"
 BG = "#101820"
 CARD = "#1B2933"
@@ -92,6 +95,14 @@ async def main(page: ft.Page):
     bar = ft.ProgressBar(value=0, color=SEED)
     heading = ft.Text(labels[0], size=30, weight=ft.FontWeight.BOLD)
     description = ft.Text(descriptions[0], color="#AABDC5")
+    model = ft.Dropdown(label="Dispositivo", value="AUTO", options=[ft.dropdown.Option(x) for x in ["AUTO", "FX30", "A6700", "MINI 4 PRO", "OSMO 360", "MIC MINI 2S"]], expand=True)
+    dates = ft.TextField(label="Date DJI (GG/MM/AAAA, separate da virgola)", hint_text="Vuoto = tutte", expand=True)
+    card_no = ft.TextField(label="Numero scheda (0 = unica)", value="0", expand=True)
+    mic_no = ft.TextField(label="Numero microfono", value="1", expand=True)
+    backup = ft.TextField(label="Secondo disco / backup (facoltativo)", expand=True)
+    notes = ft.TextField(label="Note microfoni (facoltative)", multiline=True, min_lines=2)
+    eta = ft.Text("Tempo rimanente: —", color="#AABDC5")
+    started = 0.0
     picker_target = source
     def picked(e):
         if e.path:
@@ -117,13 +128,16 @@ async def main(page: ft.Page):
         source_button.visible = mode != 2
         dest.visible = mode != 5
         dest_button.visible = mode != 5
+        options_panel.visible = mode in (0, 1)
+        sort_btn.visible = mode == 3
         page.update()
     def progress(v, msg):
         bar.value = v
         status.value = msg
+        eta.value = "Tempo rimanente: " + (en.format_duration((time.monotonic()-started)*(1-v)/v) if 0 < v < 1 and started else "—")
         page.update()
     async def start(e):
-        nonlocal busy
+        nonlocal busy, started
         if busy:
             return
         selected = mode
@@ -133,7 +147,14 @@ async def main(page: ft.Page):
             page.update()
             return
         src, dst = Path(src_text), Path(dst_text)
+        selected_model, selected_dates, selected_backup, selected_notes = model.value, dates.value, backup.value.strip(), notes.value.strip()
+        try:
+            number, mic_number = int(card_no.value), int(mic_no.value)
+            if number < 0 or mic_number < 1: raise ValueError()
+        except ValueError:
+            status.value = "Numero scheda o microfono non valido"; page.update(); return
         busy = True
+        started = time.monotonic()
         stop.clear()
         run.disabled = True
         nav.disabled = True
@@ -141,12 +162,20 @@ async def main(page: ft.Page):
         progress(0, "In corso")
         def work():
             if selected in (0, 1):
+                device, plan = ingest.plan_card(src, selected_model, selected_dates, number, mic_number)
+                count = ingest.execute_plan(src, dst, plan, selected_backup or None, stop, progress)
                 if selected == 0:
-                    if src.resolve() == dst.resolve() or src.resolve() in dst.resolve().parents or dst.resolve() in src.resolve().parents:
-                        raise ValueError("Origine e progetto devono essere indipendenti")
                     project(dst)
-                count = copy_tree(src, dst / "footage" if selected == 0 else dst, stop, progress)
-                return f"{count} file verificati"
+                    dirs = {dst / rel.parent for _, rel in plan if rel.parts[0] == "footage"}
+                    for folder in dirs:
+                        ingest.organize(folder, stop)
+                    if device == "MIC MINI 2S" and selected_notes:
+                        note = dst / "audio" / "note_microfoni.txt"
+                        if note.exists() and note.read_text(encoding="utf-8") != selected_notes:
+                            raise FileExistsError("Note già presenti e diverse: non sovrascritte")
+                        note.write_text(selected_notes, encoding="utf-8")
+                        en.run_mic_auto_sort(dst / "audio")
+                return f"{device}: {count} file verificati"
             if selected == 2:
                 project(dst)
                 return "Cartelle create"
@@ -181,11 +210,26 @@ async def main(page: ft.Page):
             nav.disabled = False
             run.disabled = False
             page.update()
+    async def scan(e):
+        if busy: return
+        drives = await asyncio.to_thread(en.list_removable_drives)
+        log.value = "\n".join(f"{letter}  {name}  {hint or 'Non riconosciuto'}" for letter, name, hint in drives) if drives else "Nessun drive rilevato"
+        page.update()
+    async def organize_now(e):
+        if busy: return
+        try:
+            if not source.value.strip(): raise ValueError("Scegli una cartella")
+            moved = await asyncio.to_thread(ingest.organize, Path(source.value), threading.Event())
+            log.value = f"{moved} file organizzati"
+        except Exception as exc: log.value = str(exc)
+        page.update()
+    sort_btn = ft.OutlinedButton("Ordina XML / SRT / proxy nativi", on_click=organize_now, visible=False)
     run = ft.FilledButton("Avvia", icon=ft.Icons.PLAY_ARROW, on_click=start)
     nav = ft.NavigationRail(selected_index=0, extended=True, min_extended_width=210, bgcolor=CARD, destinations=[ft.NavigationRailDestination(icon=i, label=l) for l,i in zip(labels,icons)], on_change=change)
     source_button = ft.IconButton(ft.Icons.FOLDER_OPEN, tooltip="Sfoglia", on_click=lambda e: browse(source))
     dest_button = ft.IconButton(ft.Icons.FOLDER_OPEN, tooltip="Sfoglia", on_click=lambda e: browse(dest))
-    page.add(ft.Row([ft.Icon(ft.Icons.MOVIE_CREATION, color=SEED, size=34), ft.Text("MDO Tools", size=25, weight=ft.FontWeight.BOLD), ft.Text(VERSION, color="#AABDC5")]), ft.Row([ft.Container(nav, border_radius=18), ft.VerticalDivider(width=10), ft.Column([heading, description, ft.Container(ft.Column([ft.Row([source, source_button]), ft.Row([dest, dest_button]), ft.Row([run, ft.OutlinedButton("Interrompi", icon=ft.Icons.STOP, on_click=lambda e: stop.set())])], spacing=18), bgcolor=CARD, padding=24, border_radius=22), ft.Container(ft.Column([status, bar, log], spacing=14), bgcolor=CARD, padding=24, border_radius=22)], expand=True, scroll=ft.ScrollMode.AUTO)], expand=True, vertical_alignment=ft.CrossAxisAlignment.START))
+    options_panel = ft.Column([ft.Text("Impostazioni importazione", weight=ft.FontWeight.BOLD), ft.Row([model, ft.OutlinedButton("Rileva drive", on_click=scan)]), dates, ft.Row([card_no, mic_no]), ft.Row([backup, ft.IconButton(ft.Icons.FOLDER_OPEN, on_click=lambda e: browse(backup))]), notes], spacing=12)
+    page.add(ft.Row([ft.Image(src_base64=LOGO, width=48, height=48), ft.Text("MDO Tools", size=25, weight=ft.FontWeight.BOLD), ft.Text(VERSION, color="#AABDC5")]), ft.Row([ft.Container(nav, border_radius=18), ft.VerticalDivider(width=10), ft.Column([heading, description, ft.Container(ft.Column([ft.Row([source, source_button]), ft.Row([dest, dest_button]), options_panel, sort_btn, ft.Row([run, ft.OutlinedButton("Interrompi", icon=ft.Icons.STOP, on_click=lambda e: stop.set())])], spacing=18), bgcolor=CARD, padding=24, border_radius=22), ft.Container(ft.Column([status, bar, eta, log], spacing=14), bgcolor=CARD, padding=24, border_radius=22)], expand=True, scroll=ft.ScrollMode.AUTO)], expand=True, vertical_alignment=ft.CrossAxisAlignment.START))
 
 def self_test():
     with tempfile.TemporaryDirectory() as tmp:
