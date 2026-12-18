@@ -49,7 +49,7 @@ public class Timer extends BroadcastReceiver {
   nm.createNotificationChannel(new NotificationChannel("trip","Preparazione e viaggio",NotificationManager.IMPORTANCE_HIGH));
   long target=plan.target(phase);
   boolean late=now>=target;
-  String title=phase==3?"In viaggio · arrivo "+time(plan.arrival):late?"È ora di partire":phase==0?"È ora di prepararti":phase==1?"Preparazione":"Pronto · partenza "+time(plan.leave);
+  String title=phase==3?"In viaggio · arrivo "+time(plan.arrival):late?"Partenza in ritardo di":phase==0?"È ora di prepararti":phase==1?"Preparazione":"Pronto · partenza "+time(plan.leave);
   String detail=p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
    .setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -61,7 +61,7 @@ public class Timer extends BroadcastReceiver {
 
    b.addAction(0,buttons[j],action(c,"next"+phase+"-"+p.getLong("id",0)+"-"+j));
   }
-  if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING,true);b.addExtras(extras);}
+  if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
   nm.notify(10,b.build());
  }
 }

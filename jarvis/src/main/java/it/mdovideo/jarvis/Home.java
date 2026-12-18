@@ -11,7 +11,7 @@ import android.database.Cursor;
 import java.time.*;
 import java.util.ArrayList;
 public class Home extends Activity {
- LinearLayout box; TextView status,chosen; EditText travel,prep;
+ LinearLayout box; TextView status,chosen; Chronometer clock; EditText travel,prep;
  long end;String title="",place="";
  int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
  TextView label(String t,int size){
@@ -29,6 +29,7 @@ public class Home extends Activity {
   box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(22),dp(48),dp(22),dp(52));scroll.addView(box);setContentView(scroll);
   label("MDO    /    JARVIS",14).setTextColor(0xff84e4cf);
   status=label("",22);
+  clock=new Chronometer(this);clock.setTextSize(34);clock.setTextColor(0xff84e4cf);box.addView(clock);
   button("Prova ora · 40 min + 1 ora",()->confirm(System.currentTimeMillis()+100*60000L,60,40,"Prova Jarvis",""));
   label("Pianifica un appuntamento",20);
   button("Scegli dal calendario",this::events);
@@ -55,9 +56,25 @@ public class Home extends Activity {
   if(where.isEmpty()){msg("Indirizzo assente");return;}
   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+Uri.encode(where))));}catch(Exception e){msg("Maps non disponibile");}
  }
- public void onResume(){super.onResume();refresh();}
+ final Handler handler=new Handler(Looper.getMainLooper());
+ final Runnable update=new Runnable(){public void run(){refresh();handler.postDelayed(this,5000);}};
+ public void onResume(){super.onResume();update.run();}
+ public void onPause(){handler.removeCallbacks(update);super.onPause();}
  void refresh(){
   SharedPreferences p=Timer.prefs(this);
+  clock.stop();clock.setVisibility(View.GONE);
+  long now=System.currentTimeMillis(),at=p.getLong("end",0);
+  if(at>now){
+   Plan plan=new Plan(at,p.getInt("travel",0),p.getInt("prep",0));
+   int phase=p.getInt("phase",0);
+   long target=now<plan.wake&&phase==0?plan.wake:plan.target(phase);
+   clock.setBase(SystemClock.elapsedRealtime()+target-now);
+   clock.setCountDown(target>now);clock.setVisibility(View.VISIBLE);clock.start();
+   String stage=phase==3?"Arrivo":target==plan.wake?"Inizio preparazione":target<=now?"Ritardo sulla partenza":"Partenza";
+   status.setText(p.getString("title","")+"\n"+stage+" · "+Timer.time(target)+(Timer.exact(this)?"":"\nOrari approssimativi"));
+   return;
+  }
+  if(p.contains("end"))Timer.stop(this);
   status.setText((p.contains("end")?p.getString("title","")+" · "+Timer.time(p.getLong("end",0)):"Nessun avviso attivo")+(Timer.exact(this)?"":"\nOrari approssimativi"));
  }
  void confirm(long at,int t,int m,String name,String where){
