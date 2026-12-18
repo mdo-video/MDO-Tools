@@ -1,8 +1,7 @@
-name: Jarvis direct Store update
+name: Jarvis Android
 on:
   push:
     branches: [jarvis-store]
-    paths: ['.github/workflows/jarvis.yml']
 permissions:
   contents: write
 jobs:
@@ -12,24 +11,20 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          tag=jarvis-v0.2.0
+          set -eu
+          for n in {1..60}; do
+            if gh release download "jarvis-signed-1fe040635ce379619531014c9b29a1d2977fe4cd" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
+            sleep 10
+          done
+          test -s Jarvis.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep 'certificate SHA-256 digest: 32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b'
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='5'"
+          tag=jarvis-v0.2.1
           repo="$GITHUB_REPOSITORY"
-          gh release download "$tag" -R "$repo" -p Jarvis.apk
           sha=$(sha256sum Jarvis.apk | cut -d' ' -f1)
-          test "$sha" = 0b1ffa4ad1ff11370630cd4cb6822b7a4a6bc54d24f23011ab1351ed23afd8a2
           signer=32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep "certificate SHA-256 digest: $signer"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='4'"
-          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s Jarvis.apk)" --arg url "https://github.com/$repo/releases/download/$tag/Jarvis.apk" '{schema:1,repo:"MDO-Tools",apps:[{package:"it.mdovideo.jarvis.store",version:"0.2.0-alpha",code:4,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"Agenda automatica, timer MDO Fluid e Arrivato"}]}' > mdo-update.json
-          gh release upload "$tag" mdo-update.json -R "$repo" --clobber
-          gh api "repos/$repo/releases" --jq '.[] | [.tag_name,.prerelease,.draft] | @tsv' | head -10
-          current=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>/dev/null || true)
-          echo "Latest before: $current"
-          case "$current" in ""|jarvis-v0.1.1|jarvis-v0.1.2) gh release edit "$tag" -R "$repo" --latest ;; esac
+          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s Jarvis.apk)" --arg url "https://github.com/$repo/releases/download/$tag/Jarvis.apk" '{schema:1,repo:"MDO-Tools",apps:[{package:"it.mdovideo.jarvis.store",version:"0.2.1-alpha",code:5,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"Filtro autore e importazione privata per GM Calendar"}]}' > mdo-update.json
+          gh release create "$tag" Jarvis.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "Jarvis 0.2.1 Alpha" --notes "Filtro autore per GM Calendar e importazione codice autori. Il collegamento Google richiede configurazione OAuth."
           curl -fsSL --retry 4 "https://github.com/$repo/releases/latest/download/mdo-update.json" -o live.json
           cmp live.json mdo-update.json
           cat live.json
-          curl -fsSL --retry 3 https://github.com/mdo-video/MDO-App-Store/releases/download/catalog-v1/catalog-v2.json -o central.json
-          wc -c central.json
-          jq -e --arg sha "$sha" '.apps[]|select(.package=="it.mdovideo.jarvis.store")|[.version,.code,.sha256== $sha]' central.json
