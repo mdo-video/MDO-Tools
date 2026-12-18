@@ -18,7 +18,8 @@ public class Timer extends BroadcastReceiver {
   PendingResult pending=goAsync();
   new Thread(()->{
    try{
-    if(key!=null&&key.startsWith("next"))advance(c,key);
+    if("island".equals(key)){synchronized(Sync.class){prefs(c).edit().remove("islandNext").apply();refreshIsland(c);}}
+    else if(key!=null&&key.startsWith("next"))advance(c,key);
     else{
      Sync.jobs(c);
      if("tick".equals(key)&&prefs(c).getLong("end",0)>System.currentTimeMillis()){synchronized(Sync.class){show(c);}}
@@ -41,7 +42,53 @@ public class Timer extends BroadcastReceiver {
    }else{p.edit().putInt("phase",j+1).apply();show(c);}
   }
  }
+ static final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+ static final Handler ui=new Handler(Looper.getMainLooper());
+ static final Object tag=new Object();
+ static BroadcastReceiver screen;
+ static synchronized void screenWatch(Context app,boolean active){
+  if(active&&screen==null){
+   screen=new BroadcastReceiver(){public void onReceive(Context ctx,Intent i){
+    if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()))ui.removeCallbacksAndMessages(tag);
+    else worker.execute(()->{synchronized(Sync.class){refreshIsland(app);}});
+   }};
+   IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_SCREEN_OFF);
+   if(Build.VERSION.SDK_INT>=33)app.registerReceiver(screen,filter,Context.RECEIVER_NOT_EXPORTED);else app.registerReceiver(screen,filter);
+  }else if(!active&&screen!=null){app.unregisterReceiver(screen);screen=null;}
+ }
+ static void cancelIsland(Context c){
+  screenWatch(c.getApplicationContext(),false);
+  ui.removeCallbacksAndMessages(tag);
+  c.getSystemService(AlarmManager.class).cancel(action(c,"island"));
+ }
+ static void refreshIsland(Context c){
+  SharedPreferences p=prefs(c);
+  if(!p.getBoolean("started",false)||Sync.cfg(c).getBoolean("large",true))return;
+  long now=System.currentTimeMillis();
+  Plan plan=new Plan(p.getLong("end",0),p.getInt("travel",0),p.getInt("prep",0));
+  if(now>=plan.arrival){Sync.sync(c);return;}
+  display(c,p,plan,p.getInt("phase",0),now,true,true);
+ }
+ static void islandUpdates(Context c,long now,long target,boolean refresh){
+  Context app=c.getApplicationContext();
+  screenWatch(app,true);
+  ui.removeCallbacksAndMessages(tag);
+  if(app.getSystemService(PowerManager.class).isInteractive()){
+   long delay=Math.floorMod(target-now,1000L);
+   ui.postAtTime(()->worker.execute(()->{synchronized(Sync.class){refreshIsland(app);}}),tag,SystemClock.uptimeMillis()+(delay==0?1000:delay)+20);
+  }
+  AlarmManager am=app.getSystemService(AlarmManager.class);
+  PendingIntent old=PendingIntent.getBroadcast(app,0,new Intent(app,Timer.class).setAction("island"),PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE);
+  if(!refresh||old==null||now>=prefs(app).getLong("islandNext",0)){
+   long next=now+60000;
+   prefs(app).edit().putLong("islandNext",next).apply();
+   PendingIntent pi=action(app,"island");
+   try{if(exact(app))am.setExact(AlarmManager.RTC,next,pi);else am.set(AlarmManager.RTC,next,pi);}
+   catch(SecurityException e){am.set(AlarmManager.RTC,next,pi);}
+  }
+ }
  static void stop(Context c){
+  cancelIsland(c);
   prefs(c).edit().clear().apply();
   c.getSystemService(AlarmManager.class).cancel(action(c,"tick"));
   c.getSystemService(NotificationManager.class).cancel(10);
@@ -66,30 +113,38 @@ public class Timer extends BroadcastReceiver {
   if(waiting)return;
   boolean started=p.getBoolean("started",false);
   p.edit().putBoolean("started",true).apply();
+  display(c,p,plan,phase,now,started,false);
+ }
+ static void display(Context c,SharedPreferences p,Plan plan,int phase,long now,boolean started,boolean refresh){
   NotificationManager nm=c.getSystemService(NotificationManager.class);
+  if(!nm.areNotificationsEnabled()){cancelIsland(c);return;}
+  if(!refresh)
   nm.createNotificationChannel(new NotificationChannel("trip","Preparazione e viaggio",NotificationManager.IMPORTANCE_HIGH));
   long target=plan.target(phase);
   boolean late=now>=target;
   boolean red=Plan.red(target-now);
-  String title=Plan.caption(phase,target-now);
+  boolean large=Sync.cfg(c).getBoolean("large",true);
+  String title=large?Plan.caption(phase,target-now):Plan.island(phase,target-now);
   String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
    .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
-   .setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!late)
-   .setOnlyAlertOnce(started&&!late);
+   .setWhen(target).setShowWhen(false).setUsesChronometer(false).setChronometerCountDown(!late)
+   .setOnlyAlertOnce(refresh||started&&!late);
   for(int j=phase;j<4;j++){
    if(j==3&&phase==0)break;
 
    b.addAction(0,buttons[j],action(c,"next"+phase+"-"+p.getLong("id",0)+"-"+j));
   }
-  if(Sync.cfg(c).getBoolean("large",true)){
+  if(large){
+   cancelIsland(c);
    b.setUsesChronometer(false).setShowWhen(false).setStyle(new Notification.DecoratedCustomViewStyle())
     .setCustomContentView(layout(c,R.layout.compact,p,plan,phase,target,now))
     .setCustomHeadsUpContentView(layout(c,R.layout.popup,p,plan,phase,target,now))
     .setCustomBigContentView(layout(c,R.layout.countdown,p,plan,phase,target,now));
   }else if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
-  if(nm.areNotificationsEnabled())nm.notify(10,b.build());
+  nm.notify(10,b.build());
+  if(!large)islandUpdates(c,now,target,refresh);
  }
  static android.widget.RemoteViews layout(Context c,int resource,SharedPreferences p,Plan plan,int phase,long target,long now){
   android.widget.RemoteViews rv=new android.widget.RemoteViews(c.getPackageName(),resource);

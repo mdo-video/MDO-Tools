@@ -245,8 +245,10 @@ public class Home extends Activity {
    try{startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",Uri.parse("package:"+getPackageName())));}catch(Exception e){msg("Verifica Sveglie e promemoria nelle impostazioni.");}
   });
   boolean large=routing.getBoolean("large",true);
-  chip(l,large?"Timer grande · passa a HyperIsland":"HyperIsland · passa al timer grande",false,()->{routing.edit().putBoolean("large",!large).apply();runSync();go(3);});
-  text(l,"Timer grande usa notifiche personalizzate. HyperIsland lascia al sistema la scelta di dimensioni e colori.",14,GRAY,false);
+  text(l,"Notifica",16,WHITE,true);
+  chip(l,"HyperIsland · Arrivo tra 45:35",!large,()->{routing.edit().putBoolean("large",false).apply();runSync();go(3);});
+  chip(l,"Timer grande",large,()->{routing.edit().putBoolean("large",true).apply();runSync();go(3);});
+  text(l,"HyperIsland mostra fase e countdown nel titolo. Timer grande usa la notifica personalizzata.",14,GRAY,false);
   button("Notifiche di Jarvis",()->startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName())));
   button("Prova il timer · ultimi 15 minuti",this::demo);
  }

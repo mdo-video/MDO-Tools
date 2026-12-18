@@ -18,6 +18,11 @@ class Plan {
  static boolean gaia(String s){return s.matches("(?s).*\\b(?:[01]?\\d|2[0-3])[:.][0-5]\\d\\b.*");}
  static boolean red(long left){return left<=15*MIN;}
  static String caption(int phase,long left){return left<=0?"In ritardo di":phase==3?"Arrivo tra":phase==2?"Parti tra":"Preparati in";}
+ static String island(int phase,long left){
+  long secs=left>0?(left+999)/1000:Math.abs(left)/1000;
+  String duration=(secs>=3600?secs/3600+":":"")+String.format(java.util.Locale.ITALY,"%02d:%02d",secs/60%60,secs%60);
+  return (left<0?"Ritardo +":phase==3?"Arrivo tra ":phase==2?"Parti tra ":"Preparati in ")+duration;
+ }
  static boolean eligible(long at,long now,boolean done,boolean excluded,boolean include){return at>now&&!done&&(!excluded||include);}
  long target(int phase){return phase==3?arrival:leave;}
 }

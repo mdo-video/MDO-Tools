@@ -9,6 +9,7 @@ class Test {
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();
   if(!Plan.author("Me@example.org","me@example.org","other@example.org").equals("M")||!Plan.author("","a","b").isEmpty()||!Plan.author("other@example.org","a","other@example.org").equals("G"))throw new AssertionError();
+  if(!Plan.island(3,2735000).equals("Arrivo tra 45:35")||!Plan.island(1,3844000).equals("Preparati in 1:04:04")||!Plan.island(2,899999).equals("Parti tra 15:00")||!Plan.island(1,-5000).equals("Ritardo +00:05"))throw new AssertionError();
   Plan p=new Plan(t,60,40);
   if(p.wake!=t-100*60000L||p.target(1)!=t-3600000||p.target(2)!=p.leave||p.target(3)!=t)throw new AssertionError();
   if(new Plan(t,120,0).wake!=t-210*60000L)throw new AssertionError();
