@@ -72,7 +72,7 @@ public class Timer extends BroadcastReceiver {
   boolean late=now>=target;
   boolean red=Plan.red(target-now);
   String title=Plan.caption(phase,target-now);
-  String detail=(p.getBoolean("fallback",false)?"Verifica viaggio · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
+  String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
    .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
@@ -83,15 +83,32 @@ public class Timer extends BroadcastReceiver {
 
    b.addAction(0,buttons[j],action(c,"next"+phase+"-"+p.getLong("id",0)+"-"+j));
   }
-  if(Sync.cfg(c).getBoolean("large",false)){
-   android.widget.RemoteViews rv=new android.widget.RemoteViews(c.getPackageName(),R.layout.countdown);
-   rv.setTextViewText(R.id.info,title+" · "+p.getString("title",""));
-   rv.setTextViewText(R.id.times,"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
-   rv.setTextColor(R.id.remaining,red?0xffff535c:0xff87f1c0);
-   rv.setChronometerCountDown(R.id.remaining,!late);
-   rv.setChronometer(R.id.remaining,SystemClock.elapsedRealtime()+target-now,null,true);
-   b.setStyle(new Notification.DecoratedCustomViewStyle()).setCustomBigContentView(rv);
+  if(Sync.cfg(c).getBoolean("large",true)){
+   b.setUsesChronometer(false).setShowWhen(false).setStyle(new Notification.DecoratedCustomViewStyle())
+    .setCustomContentView(layout(c,R.layout.compact,p,plan,phase,target,now))
+    .setCustomHeadsUpContentView(layout(c,R.layout.popup,p,plan,phase,target,now))
+    .setCustomBigContentView(layout(c,R.layout.countdown,p,plan,phase,target,now));
   }else if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
   if(nm.areNotificationsEnabled())nm.notify(10,b.build());
+ }
+ static android.widget.RemoteViews layout(Context c,int resource,SharedPreferences p,Plan plan,int phase,long target,long now){
+  android.widget.RemoteViews rv=new android.widget.RemoteViews(c.getPackageName(),resource);
+  boolean red=Plan.red(target-now),blink=red&&android.animation.ValueAnimator.areAnimatorsEnabled();
+  boolean trip=phase==3;
+  String caption=Plan.caption(phase,target-now);
+  String times=trip?"Entro "+time(plan.arrival):"Parti "+time(plan.leave);
+  if(resource!=R.layout.compact)times=trip?"Entro le "+time(plan.arrival):times+"\nArrivo "+time(plan.arrival);
+  if(resource==R.layout.countdown)rv.setTextViewText(R.id.event_name,p.getString("title",""));
+  rv.setTextViewText(R.id.info,caption);
+  rv.setTextViewText(R.id.times,times);
+  rv.setViewVisibility(R.id.remaining,blink?8:0);
+  rv.setViewVisibility(R.id.flash,blink?0:8);
+  long base=SystemClock.elapsedRealtime()+target-now;
+  for(int id:new int[]{R.id.remaining,R.id.bright,R.id.dim}){
+   rv.setTextColor(id,red?(id==R.id.dim?0xffbe444c:0xffff575e):0xff87f1c0);
+   rv.setChronometerCountDown(id,now<target);
+   rv.setChronometer(id,base,null,true);
+  }
+  return rv;
  }
 }

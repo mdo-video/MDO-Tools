@@ -97,7 +97,8 @@ public class Home extends Activity {
   LinearLayout l=card();text(l,p.getString("title",""),22,WHITE,true);text(l,date(at),15,GRAY,false);
   String dest=p.getString("place","");if(!dest.isEmpty())text(l,dest,15,GRAY,false);
   line(l,"Preparazione",Timer.time(plan.wake));line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio",minutes+" min");line(l,"Arrivo",Timer.time(at));
-  if(p.getBoolean("fallback",false))text(l,dest.isEmpty()?"Luogo assente · viaggio impostato a 0 min":"Stima non confermata · margine provvisorio "+minutes+" min",15,0xffffbf72,true);
+  if(phase<3&&p.getBoolean("fallback",false))text(l,dest.isEmpty()?"Luogo assente · viaggio impostato a 0 min":"Stima non confermata · margine provvisorio "+minutes+" min",15,0xffffbf72,true);
+  if(phase<3&&p.getBoolean("fallback",false))chip(l,"Verifica percorso",false,()->go(1));
   if(!dest.isEmpty())chip(l,"Apri in Maps",false,()->maps(dest));
   if(!getSystemService(NotificationManager.class).areNotificationsEnabled())button("Notifiche disattivate · Impostazioni",()->go(3));
   if(!Timer.exact(this))button("Orari approssimativi · Impostazioni",()->go(3));
@@ -243,9 +244,9 @@ public class Home extends Activity {
   if(Build.VERSION.SDK_INT>=31&&!Timer.exact(this))button("Autorizza orari precisi",()->{
    try{startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",Uri.parse("package:"+getPackageName())));}catch(Exception e){msg("Verifica Sveglie e promemoria nelle impostazioni.");}
   });
-  boolean large=routing.getBoolean("large",false);
+  boolean large=routing.getBoolean("large",true);
   chip(l,large?"Timer grande · passa a HyperIsland":"HyperIsland · passa al timer grande",false,()->{routing.edit().putBoolean("large",!large).apply();runSync();go(3);});
-  text(l,"La notifica espansa con timer grande sostituisce la HyperIsland nativa. Il lampeggio è disponibile nella Home.",14,GRAY,false);
+  text(l,"Timer grande usa notifiche personalizzate. HyperIsland lascia al sistema la scelta di dimensioni e colori.",14,GRAY,false);
   button("Notifiche di Jarvis",()->startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName())));
   button("Prova il timer · ultimi 15 minuti",this::demo);
  }

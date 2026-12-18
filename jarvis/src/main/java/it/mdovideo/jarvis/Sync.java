@@ -72,6 +72,16 @@ public class Sync extends JobService {
   if(!same)edit.putLong("id",now);
   edit.apply();Timer.show(c);
  }
+ static boolean samePlace(List<Address> items){
+  if(items.isEmpty())return false;
+  Address first=items.get(0);
+  for(Address a:items){
+   float[] meters=new float[1];
+   android.location.Location.distanceBetween(first.getLatitude(),first.getLongitude(),a.getLatitude(),a.getLongitude(),meters);
+   if(meters[0]>80)return false;
+  }
+  return true;
+ }
  static void routes(Context c){
   SharedPreferences s=cfg(c);String from=s.getString("from","");
   if(!enabled(c)||!s.getBoolean("online",false)||from.isEmpty())return;
@@ -85,7 +95,7 @@ public class Sync extends JobService {
     s.edit().putLong("retry"+k,now).apply();
     try{
      List<Address> a=Route.resolve(c,from),b=Route.resolve(c,e.place);
-     if(a.size()!=1||b.size()!=1)continue;
+     if(!samePlace(a)||!samePlace(b))continue;
      if(!enabled(c)||!s.getBoolean("online",false)||!from.equals(s.getString("from","")))break;
      double[] value=Route.estimate(a.get(0),b.get(0));
      if(s.getBoolean("online",false)&&from.equals(s.getString("from",""))){
