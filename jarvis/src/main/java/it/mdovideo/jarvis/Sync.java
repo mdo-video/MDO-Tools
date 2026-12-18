@@ -1,0 +1,97 @@
+package it.mdovideo.jarvis;
+import android.app.job.*;
+import android.content.*;
+import android.provider.CalendarContract;
+import android.provider.CalendarContract.Instances;
+import android.database.Cursor;
+import java.util.*;
+import android.location.Address;
+import java.util.concurrent.*;
+
+public class Sync extends JobService {
+ static final ExecutorService pool=Executors.newSingleThreadExecutor();
+ static SharedPreferences cfg(Context c){return c.getSharedPreferences("routing",0);}
+ static boolean enabled(Context c){return cfg(c).getBoolean("auto",false)&&c.checkSelfPermission("android.permission.READ_CALENDAR")==0;}
+ static void jobs(Context c){
+  JobScheduler js=c.getSystemService(JobScheduler.class);
+  if(!enabled(c)){js.cancel(41);js.cancel(42);return;}
+  ComponentName n=new ComponentName(c,Sync.class);
+  if(js.getPendingJob(41)==null)js.schedule(new JobInfo.Builder(41,n).setPeriodic(900000).setPersisted(true).build());
+  if(js.getPendingJob(42)==null)watch(c);
+ }
+ static void watch(Context c){
+  if(enabled(c))c.getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(42,new ComponentName(c,Sync.class))
+   .addTriggerContentUri(new JobInfo.TriggerContentUri(CalendarContract.CONTENT_URI,1)).setTriggerContentUpdateDelay(3000).setTriggerContentMaxDelay(15000).build());
+ }
+ public boolean onStartJob(JobParameters params){
+  pool.execute(()->{try{sync(this);routes(this);}finally{jobFinished(params,false);if(params.getJobId()==42)watch(this);}});return true;
+ }
+ public boolean onStopJob(JobParameters params){return true;}
+ static class Event{
+  String key,title,place,cal;long at,until;boolean excluded,done,include;
+  int duration(Context c){SharedPreferences s=cfg(c);return s.getInt("manual"+key,s.getInt(cache(c),-1));}
+  String cache(Context c){return "route:"+cfg(c).getString("from","")+"\n"+place;}
+  boolean ok(){return Plan.eligible(at,System.currentTimeMillis(),done,excluded,include);}
+ }
+ static List<Event> read(Context c){
+  List<Event> list=new ArrayList<>();SharedPreferences s=cfg(c);long now=System.currentTimeMillis();
+  try(Cursor r=Instances.query(c.getContentResolver(),new String[]{Instances.TITLE,Instances.EVENT_LOCATION,Instances.BEGIN,Instances.END,Instances.ALL_DAY,Instances.CALENDAR_DISPLAY_NAME,Instances.EVENT_ID,Instances.STATUS,Instances.SELF_ATTENDEE_STATUS,Instances.VISIBLE},now,now+90L*86400000)){
+   if(r==null)throw new IllegalStateException();
+   while(r.moveToNext()){
+    if(r.getLong(2)<=now||r.getInt(4)!=0||r.getInt(7)==2||r.getInt(8)==2||r.getInt(9)==0)continue;
+    Event e=new Event();e.title=r.isNull(0)?"Evento":r.getString(0);e.place=r.isNull(1)?"":r.getString(1).trim();
+    e.at=r.getLong(2);e.until=r.getLong(3);e.cal=r.getString(5);e.key=r.getLong(6)+"@"+e.at;
+    e.excluded=Plan.gaia(e.title)||s.getBoolean("gm",true)&&!"GM Calendar".equalsIgnoreCase(e.cal);
+    e.done=s.getBoolean("done"+e.key,false);e.include=s.getBoolean("include"+e.key,false);
+    list.add(e);
+   }
+  }
+  list.sort(Comparator.comparingLong(e->e.at));return list;
+ }
+ static synchronized void sync(Context c){
+  SharedPreferences p=Timer.prefs(c),s=cfg(c);long now=System.currentTimeMillis();
+  if(p.contains("end")&&p.getLong("end",0)<=now)Timer.stop(c);
+  String old=p.getString("event","");
+  if(p.contains("end")&&old.isEmpty()){Timer.show(c);return;}
+  if(!enabled(c)){if(!old.isEmpty())Timer.stop(c);return;}
+  List<Event> events;
+  try{events=read(c);}catch(Exception ex){if(p.contains("end"))Timer.show(c);return;}
+  Event first=null;
+  for(Event e:events)if(e.ok()){
+   if(first==null)first=e;
+   if(e.key.equals(old)&&(p.getInt("phase",0)>0||p.getBoolean("started",false))){first=e;break;}
+  }
+  if(first==null){Timer.stop(c);return;}
+  Event e=first;boolean same=old.equals(e.key);
+  if(!same)Timer.stop(c);
+  int t=e.duration(c); boolean fallback=t<0;
+  if(fallback)t=e.place.isEmpty()?0:s.getInt("fallback",60);
+  SharedPreferences.Editor edit=p.edit().putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
+    .putInt("prep",s.getInt("prep"+e.key,0)).putInt("travel",t).putBoolean("fallback",fallback);
+  if(!same)edit.putLong("id",now);
+  edit.apply();Timer.show(c);
+ }
+ static void routes(Context c){
+  SharedPreferences s=cfg(c);String from=s.getString("from","");
+  if(!enabled(c)||!s.getBoolean("online",false)||from.isEmpty())return;
+  try{
+   int count=0;
+   for(Event e:read(c)){
+    if(!e.ok()||e.place.isEmpty()||e.duration(c)>=0)continue;
+    if(++count>2||!enabled(c)||!s.getBoolean("online",false))break;
+    String k=e.cache(c);long now=System.currentTimeMillis();
+    if(now-s.getLong("retry"+k,0)<3600000)continue;
+    s.edit().putLong("retry"+k,now).apply();
+    try{
+     List<Address> a=Route.resolve(c,from),b=Route.resolve(c,e.place);
+     if(a.size()!=1||b.size()!=1)continue;
+     if(!enabled(c)||!s.getBoolean("online",false)||!from.equals(s.getString("from","")))break;
+     double[] value=Route.estimate(a.get(0),b.get(0));
+     if(s.getBoolean("online",false)&&from.equals(s.getString("from",""))){
+      s.edit().putInt(k,(int)value[0]).apply();sync(c);
+     }
+    }catch(Exception ignored){}
+   }
+  }catch(Exception ignored){}
+ }
+}

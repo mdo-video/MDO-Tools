@@ -11,8 +11,226 @@ import android.database.Cursor;
 import java.time.*;
 import java.util.ArrayList;
 public class Home extends Activity {
- TextView details; EditText origin; int request;
+ static final int MINT=0xff87f1c0,RED=0xffff535c,WHITE=0xfff6f9fa,GRAY=0xffb3bec2,CARD=0xff182123;
+ LinearLayout root,box; ScrollView scroll;
+ TextView clock,stage,details,chosen;
+ ProgressBar progress;
+ int tab,request,revision;
+ long end;String title="",place="",stamp="";
+ EditText origin,travel,prep;
  SharedPreferences routing;
+ Sync.Event selected;
+ android.animation.ObjectAnimator pulse;
+ boolean requested=false;
+ final Handler h=new Handler(Looper.getMainLooper());
+ int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+ android.graphics.drawable.GradientDrawable bg(int color,int radius){
+  android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
+ }
+ LinearLayout panel(boolean row){
+  LinearLayout l=new LinearLayout(this);l.setOrientation(row?0:1);l.setGravity(Gravity.CENTER_VERTICAL);return l;
+ }
+ TextView text(LinearLayout parent,String value,int size,int color,boolean bold){
+  TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(6),0,dp(6));
+  t.setTypeface(Typeface.create("sans-serif",bold?1:0));parent.addView(t);return t;
+ }
+ TextView label(String t,int size){return text(box,t,size,WHITE,size>=20);}
+ TextView chip(LinearLayout l,String value,boolean on,Runnable click){
+  TextView b=text(l,value,14,on?0xff082019:WHITE,true);
+  b.setBackground(bg(on?MINT:0xff273033,26));b.setGravity(Gravity.CENTER);b.setMinHeight(dp(48));b.setPadding(dp(6),dp(4),dp(6),dp(4));
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(l.getOrientation()==0?0:-1,-2,l.getOrientation()==0?1:0);lp.setMargins(dp(3),dp(5),dp(3),dp(5));b.setLayoutParams(lp);
+  b.setOnClickListener(v->click.run());return b;
+ }
+ void button(String t,Runnable r){chip(box,t,false,r);}
+ LinearLayout card(){
+  LinearLayout l=panel(false);l.setBackground(bg(CARD,26));l.setPadding(dp(18),dp(12),dp(18),dp(14));
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(12),0,dp(8));box.addView(l,lp);return l;
+ }
+ void line(LinearLayout l,String name,String value){
+  LinearLayout r=panel(true);l.addView(r);text(r,name,15,GRAY,false).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));text(r,value,17,WHITE,true);
+ }
+ EditText field(String hint){
+  EditText e=new EditText(this);e.setInputType(2);e.setHint(hint);e.setTextColor(WHITE);e.setTextSize(16);box.addView(e);return e;
+ }
+ public void onCreate(Bundle bundle){
+  super.onCreate(bundle);
+  routing=Sync.cfg(this);root=panel(false);root.setBackgroundColor(0xff090f11);
+  root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft()+dp(16),i.getSystemWindowInsetTop()+dp(8),i.getSystemWindowInsetRight()+dp(16),i.getSystemWindowInsetBottom()+dp(8));return i;});
+  setContentView(root);render();
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
+ }
+ void go(int n){tab=n;render();}
+ void render(){
+  revision++;request++;if(pulse!=null){pulse.cancel();pulse=null;}clock=null;
+  root.removeAllViews();LinearLayout bar=panel(true);root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+  ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.jarvis);bar.addView(logo,dp(42),dp(42));
+  text(bar,"  Jarvis",25,WHITE,true).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+  TextView settings=text(bar," ⚙ ",26,MINT,false);settings.setContentDescription("Impostazioni");settings.setOnClickListener(v->go(3));
+  scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));box=panel(false);box.setGravity(Gravity.TOP);scroll.addView(box);
+  if(tab==0)home();else if(tab==1)agenda();else if(tab==2)trip();else options();
+  LinearLayout nav=panel(true);nav.setBackground(bg(CARD,32));nav.setPadding(dp(4),0,dp(4),0);root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
+  String[] names={"Home","Agenda","Viaggio"};
+  for(int n=0;n<3;n++){int k=n;chip(nav,names[n],tab==n,()->go(k));}
+ }
+ String date(long t){return Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM · HH:mm",java.util.Locale.ITALIAN));}
+ String state(){return Timer.prefs(this).getAll().toString()+Sync.enabled(this);}
+ void home(){
+  stamp=state();SharedPreferences p=Timer.prefs(this);
+  if(!p.contains("end")){
+   LinearLayout l=card();text(l,Sync.enabled(this)?"Agenda attiva":"Pianifica la giornata",25,WHITE,true);
+   text(l,Sync.enabled(this)?"Nessun evento incluso nei prossimi 90 giorni. Controlla il calendario selezionato.":"Scegli il calendario e imposta la partenza abituale per attivare i prossimi appuntamenti.",16,GRAY,false);
+   chip(l,Sync.enabled(this)?"Apri agenda":"Configura Jarvis",true,()->go(Sync.enabled(this)?1:3));
+   button("Prova il timer · ultimi 15 minuti",this::demo);return;
+  }
+  long at=p.getLong("end",0);int minutes=p.getInt("travel",0),phase=p.getInt("phase",0);
+  Plan plan=new Plan(at,minutes,p.getInt("prep",0));
+  stage=label("",15);stage.setLetterSpacing(.15f);stage.setGravity(Gravity.CENTER);stage.setPadding(0,dp(26),0,0);
+  clock=label("",105);clock.setGravity(Gravity.CENTER);clock.setSingleLine(true);clock.setHorizontallyScrolling(false);clock.setAutoSizeTextTypeUniformWithConfiguration(22,146,1,2);
+  clock.setFontFeatureSettings("tnum");clock.setIncludeFontPadding(false);clock.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(134)));
+  progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(1000);box.addView(progress,-1,dp(14));
+  LinearLayout actions=panel(true);box.addView(actions);
+  for(int j=0;j<4;j++){
+   int k=j;String key="next"+phase+"-"+p.getLong("id",0)+"-"+j;
+   TextView b=chip(actions,Timer.buttons[j],j==phase,()->{if(k==3)finishEvent(key);else send(key);});
+   b.setTextSize(13);b.setPadding(0,0,0,0);if(j<phase){b.setEnabled(false);b.setAlpha(.42f);}
+  }
+  LinearLayout l=card();text(l,p.getString("title",""),22,WHITE,true);text(l,date(at),15,GRAY,false);
+  String dest=p.getString("place","");if(!dest.isEmpty())text(l,dest,15,GRAY,false);
+  line(l,"Preparazione",Timer.time(plan.wake));line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio",minutes+" min");line(l,"Arrivo",Timer.time(at));
+  if(p.getBoolean("fallback",false))text(l,dest.isEmpty()?"Luogo assente · viaggio impostato a 0 min":"Stima non confermata · margine provvisorio "+minutes+" min",15,0xffffbf72,true);
+  if(!dest.isEmpty())chip(l,"Apri in Maps",false,()->maps(dest));
+  if(!getSystemService(NotificationManager.class).areNotificationsEnabled())button("Notifiche disattivate · Impostazioni",()->go(3));
+  if(!Timer.exact(this))button("Orari approssimativi · Impostazioni",()->go(3));
+  if(!Sync.enabled(this))button("Attiva agenda automatica",()->go(3));
+  tick();
+ }
+ void send(String key){sendBroadcast(new Intent(this,Timer.class).setAction(key));}
+ void finishEvent(String key){new AlertDialog.Builder(this).setTitle("Fermare il timer?").setMessage("Jarvis passerà al prossimo appuntamento disponibile.").setPositiveButton("Arrivato",(d,i)->send(key)).setNegativeButton("Annulla",null).show();}
+ void tick(){
+  if(clock==null)return;
+  SharedPreferences p=Timer.prefs(this);long now=System.currentTimeMillis();int ph=p.getInt("phase",0);
+  Plan plan=new Plan(p.getLong("end",0),p.getInt("travel",0),p.getInt("prep",0));
+  boolean waiting=ph==0&&now<plan.wake&&!p.getBoolean("started",false);
+  long target=waiting?plan.wake:plan.target(ph),left=target-now;
+  stage.setText(waiting?"INIZIA TRA":Plan.caption(ph,left).toUpperCase(java.util.Locale.ITALIAN));
+  long sec=(Math.abs(left)+999)/1000;
+  clock.setText((left<0?"+":"")+(sec>=3600?sec/3600+":":"")+String.format(java.util.Locale.ITALY,"%02d:%02d",sec/60%60,sec%60));
+  boolean urgent=!waiting&&Plan.red(left);int color=urgent?RED:MINT;
+  clock.setTextColor(color);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
+  long span=ph==3?plan.arrival-plan.leave:plan.leave-plan.wake;
+  progress.setProgress(waiting?0:(int)Math.max(0,Math.min(1000,left*1000/Math.max(1,span))));
+  if(urgent&&pulse==null&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+   pulse=android.animation.ObjectAnimator.ofFloat(clock,"alpha",1,.53f,1);pulse.setDuration(1450);pulse.setRepeatCount(-1);pulse.start();
+  }else if(!urgent&&pulse!=null){pulse.cancel();pulse=null;clock.setAlpha(1);}
+ }
+ void runSync(){
+  Context app=getApplicationContext();
+  Sync.jobs(app);Sync.pool.execute(()->{Sync.sync(app);Sync.routes(app);});
+ }
+ void demo(){
+  if(Timer.prefs(this).contains("end")){msg("C'è già un appuntamento attivo");return;}
+  long now=System.currentTimeMillis();Timer.prefs(this).edit().putLong("id",now).putLong("end",now+29*Plan.MIN).putInt("travel",15).putString("title","Prova Jarvis").apply();Timer.show(this);go(0);
+ }
+ void agenda(){
+  label("Agenda",28);
+  if(checkSelfPermission("android.permission.READ_CALENDAR")!=0){button("Consenti accesso al calendario",()->requestPermissions(new String[]{"android.permission.READ_CALENDAR"},2));return;}
+  text(box,Sync.enabled(this)?(routing.getBoolean("gm",true)?"Automatico · GM Calendar":"Automatico · calendari visibili"):"Programmazione manuale",15,MINT,true);
+  button("Sincronizza ora",()->{runSync();go(1);});
+  int seq=revision;
+  new Thread(()->{
+   try{
+    java.util.List<Sync.Event> events=Sync.read(this);
+    runOnUiThread(()->{
+     if(seq!=revision||isDestroyed())return;
+     if(events.isEmpty())label("Nessun appuntamento nei prossimi 90 giorni.",16);
+     long until=0;
+     for(Sync.Event e:events){
+      int t=e.duration(this);Plan plan=new Plan(e.at,t<0?(e.place.isEmpty()?0:routing.getInt("fallback",60)):t,routing.getInt("prep"+e.key,0));
+      LinearLayout l=card();text(l,date(e.at),14,MINT,true);text(l,e.title,20,WHITE,true);
+      text(l,e.cal+" · "+(e.done?"Fermato":e.ok()?"Incluso":Plan.gaia(e.title)?"Possibile evento di Gaia":"Escluso"),14,GRAY,false);
+      if(!e.place.isEmpty())text(l,e.place,14,GRAY,false);
+      if(e.ok()){
+       if(plan.wake<until)text(l,"La preparazione si sovrappone all’impegno precedente",14,0xffffbf72,true);
+       until=Math.max(until,e.until);
+       text(l,"Inizio "+Timer.time(plan.wake)+" · Partenza "+Timer.time(plan.leave)+(t<0?" · Da verificare":""),14,WHITE,false);
+      }
+      LinearLayout row=panel(true);l.addView(row);
+      chip(row,"Dettagli",false,()->{selected=e;go(2);});
+      boolean active=e.ok();chip(row,active?"Escludi":"Includi",!active,()->{
+       routing.edit().putBoolean("done"+e.key,active).putBoolean("include"+e.key,!active).apply();runSync();go(1);
+      });
+     }
+    });
+   }catch(Exception ex){runOnUiThread(()->msg("Calendario non disponibile"));}
+  }).start();
+ }
+ void options(){
+  label("Impostazioni",26);
+  LinearLayout l=card();
+  text(l,"Agenda automatica",20,WHITE,true);
+  text(l,"Eventi con orario nei prossimi 90 giorni. I titoli con un orario sono esclusi per impostazione iniziale. Puoi includerli in Agenda.",15,GRAY,false);
+  boolean active=Sync.enabled(this);
+  chip(l,active?"Disattiva automatismo":"Attiva automatismo",!active,()->{
+   if(checkSelfPermission("android.permission.READ_CALENDAR")!=0){requested=true;requestPermissions(new String[]{"android.permission.READ_CALENDAR"},2);return;}
+   routing.edit().putBoolean("auto",!active).apply();runSync();go(3);
+  });
+  boolean gm=routing.getBoolean("gm",true);
+  chip(l,gm?"Solo GM Calendar · cambia":"Tutti i calendari visibili · cambia",false,()->{routing.edit().putBoolean("gm",!gm).apply();runSync();go(3);});
+  text(l,"Se la stima manca uso 60 minuti provvisori, oppure 0 per eventi senza luogo. Avviso sonoro secondo le impostazioni del telefono.",14,GRAY,false);
+  chip(l,"Configura partenza e percorsi",false,()->go(2));
+  if(Build.VERSION.SDK_INT>=31&&!Timer.exact(this))button("Autorizza orari precisi",()->{
+   try{startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",Uri.parse("package:"+getPackageName())));}catch(Exception e){msg("Verifica Sveglie e promemoria nelle impostazioni.");}
+  });
+  boolean large=routing.getBoolean("large",false);
+  chip(l,large?"Timer grande · passa a HyperIsland":"HyperIsland · passa al timer grande",false,()->{routing.edit().putBoolean("large",!large).apply();runSync();go(3);});
+  text(l,"La notifica espansa con timer grande sostituisce la HyperIsland nativa. Il lampeggio è disponibile nella Home.",14,GRAY,false);
+  button("Notifiche di Jarvis",()->startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName())));
+  button("Prova il timer · ultimi 15 minuti",this::demo);
+ }
+ void trip(){
+  label("Viaggio",28);
+  if(selected!=null&&selected.at<=System.currentTimeMillis())selected=null;
+  if(selected==null){end=0;place="";button("Scegli evento in Agenda",()->go(1));}
+  else{end=selected.at;place=selected.place;title=selected.title;label(title+" · "+date(end),18);label(place,15);}
+  travel=new EditText(this);travel.setInputType(2);travel.setHint("Minuti in auto");configure();
+  if(selected==null)return;
+  box.addView(travel);prep=field("Preparazione 40–90 min · vuoto per auto");
+  int minutes=selected.duration(this),pr=routing.getInt("prep"+selected.key,0);
+  if(minutes>=0)travel.setText(""+minutes);else if(routing.getBoolean("online",false))route();
+  if(pr>0)prep.setText(""+pr);
+  button("Ricalcola percorso",()->{if(routing.getBoolean("online",false))route();else msg("Salva prima la partenza");});
+  button("Verifica in Maps",()->maps(place));
+  chip(box,"Salva e includi",true,()->{
+   try{
+    int t=Integer.parseInt(travel.getText().toString()),m=prep.length()==0?0:Integer.parseInt(prep.getText().toString());
+    if(t<0||t>1440||m!=0&&(m<40||m>90)||end<=System.currentTimeMillis())throw new IllegalArgumentException();
+    String key=selected.key;
+    routing.edit().putInt("manual"+key,t).putInt("prep"+key,m).putBoolean("include"+key,true).putBoolean("done"+key,false).apply();
+    if(Sync.enabled(this))runSync();
+    else{
+     Timer.stop(this);Timer.prefs(this).edit().putLong("id",System.currentTimeMillis()).putLong("end",end).putInt("travel",t).putInt("prep",m).putString("title",title).putString("place",place).apply();
+     Timer.show(this);
+    }
+    go(0);
+   }catch(Exception e){msg("Verifica evento e minuti");}
+  });
+ }
+ final Runnable update=new Runnable(){public void run(){
+  if(tab==0){if(Timer.prefs(Home.this).getLong("end",Long.MAX_VALUE)<=System.currentTimeMillis())runSync();if(!state().equals(stamp))render();else tick();}
+  h.postDelayed(this,1000);
+ }};
+ public void onResume(){super.onResume();runSync();update.run();}
+ public void onPause(){h.removeCallbacks(update);super.onPause();}
+ public void onRequestPermissionsResult(int code,String[] perms,int[] result){
+  super.onRequestPermissionsResult(code,perms,result);
+  if(code==2&&result.length>0&&result[0]==0){if(requested)routing.edit().putBoolean("auto",true).apply();runSync();render();}
+  requested=false;
+ }
+ void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+ void maps(String where){
+  if(where.isEmpty()){msg("Indirizzo assente");return;}
+  try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+Uri.encode(where))));}catch(Exception e){msg("Maps non disponibile");}
+ }
  void configure(){
   routing=getSharedPreferences("routing",0);
   origin=new EditText(this);origin.setHint("Partenza abituale · via, civico e città");origin.setSingleLine();
@@ -26,12 +244,12 @@ public class Home extends Activity {
    String from=origin.getText().toString().trim();
    if(from.isEmpty()){msg("Inserisci la partenza");return;}
    new AlertDialog.Builder(this).setTitle("Calcolo automatico in auto")
-    .setMessage("La partenza resta sul dispositivo. Per ogni evento scelto Android cerca gli indirizzi e invia le due coordinate al servizio OSRM di FOSSGIS, che registra le richieste. Puoi disattivare il calcolo cancellando la partenza salvata.")
-    .setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,i)->{routing.edit().putString("from",from).apply();route();}).show();
+    .setMessage("La partenza resta sul dispositivo. Anche in background per gli eventi inclusi, Android cerca gli indirizzi e invia le due coordinate al servizio OSRM di FOSSGIS, che registra le richieste. Puoi disattivare il calcolo cancellando la partenza salvata.")
+    .setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,i)->{routing.edit().putString("from",from).putBoolean("online",true).apply();route();runSync();}).show();
   });
-  button("Dimentica partenza",()->{routing.edit().clear().apply();origin.setText("");details.setText("Stima automatica disattivata");});
+  button("Dimentica partenza",()->{SharedPreferences.Editor editor=routing.edit().remove("from").remove("online");for(String k:routing.getAll().keySet())if(k.startsWith("route:")||k.startsWith("retryroute:"))editor.remove(k);editor.apply();runSync();origin.setText("");details.setText("Stima automatica disattivata");});
   details=label("",15);details.setTextColor(0xff84e4cf);
-  label("OSRM · © OpenStreetMap contributors · www.openstreetmap.org/copyright",12);
+  label("OSRM · © OpenStreetMap contributors · https://www.openstreetmap.org/copyright",12).setAutoLinkMask(1);
  }
  boolean current(int id){return !isDestroyed()&&!isFinishing()&&request==id;}
  void resolve(int id,String kind,String query,java.util.function.Consumer<android.location.Address> done){
@@ -61,108 +279,10 @@ public class Home extends Activity {
     double[] result=Route.estimate(a,b);
     runOnUiThread(()->{
      if(!current(id))return;
-     if(travel.length()==0)travel.setText(String.valueOf((int)result[0]));
+     if(tab==2&&travel.length()==0)travel.setText(String.valueOf((int)result[0]));
      details.setText(a.getAddressLine(0)+" → "+b.getAddressLine(0)+String.format(java.util.Locale.ITALY,"\n%.1f km · %.0f min in auto · senza traffico live",result[1],result[0]));
     });
    }catch(Exception e){runOnUiThread(()->fail(id));}
   }).start()));
- }
- LinearLayout box; TextView status,chosen; Chronometer clock; EditText travel,prep;
- long end;String title="",place="";
- int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
- TextView label(String t,int size){
-  TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setPadding(0,dp(9),0,dp(9));box.addView(v);return v;
- }
- void button(String t,Runnable r){
-  Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setOnClickListener(v->r.run());box.addView(b);
- }
- EditText field(String hint){
-  EditText e=new EditText(this);e.setInputType(2);e.setHint(hint);box.addView(e);return e;
- }
- public void onCreate(Bundle b){
-  super.onCreate(b);
-  ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(0xff101419);
-  box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(22),dp(48),dp(22),dp(52));scroll.addView(box);setContentView(scroll);
-  label("MDO    /    JARVIS",14).setTextColor(0xff84e4cf);
-  status=label("",22);
-  clock=new Chronometer(this);clock.setTextSize(34);clock.setTextColor(0xff84e4cf);box.addView(clock);
-  button("Prova ora · 40 min + 1 ora",()->confirm(System.currentTimeMillis()+100*60000L,60,40,"Prova Jarvis",""));
-  label("Pianifica un appuntamento",20);
-  button("Scegli dal calendario",this::events);
-  chosen=label("Seleziona un evento nei prossimi 30 giorni.",16);
-  button("Controlla il percorso in Maps",()->maps(place));
-  travel=field("Minuti di viaggio · automatici o manuali");configure();prep=field("Preparazione 40–90 min · vuoto per auto");
-  button("Calcola gli orari",()->{
-   try{
-    int t=Integer.parseInt(travel.getText().toString()),m=prep.length()==0?0:Integer.parseInt(prep.getText().toString());
-    if(t>1440||t<0||m!=0&&(m<40||m>90)||end<=System.currentTimeMillis())throw new IllegalArgumentException();
-    confirm(end,t,m,title,place);
-   }catch(IllegalArgumentException ex){msg("Scegli un evento futuro e verifica i minuti.");}
-  });
-  button("Percorso attivo",()->maps(Timer.prefs(this).getString("place","")));
-  button("Annulla promemoria",()->{Timer.stop(this);refresh();});
-  if(Build.VERSION.SDK_INT>=31)button("Autorizza orari precisi",()->{
-   try{startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",Uri.parse("package:"+getPackageName())));}catch(Exception e){msg("Verifica Sveglie e promemoria nelle impostazioni.");}
-  });
-  label("Avviso sonoro secondo le impostazioni delle notifiche. Non sostituisce la sveglia. Un evento alla volta, senza sincronizzazione delle modifiche successive.",14);
-  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
- }
- void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
- void maps(String where){
-  if(where.isEmpty()){msg("Indirizzo assente");return;}
-  try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+Uri.encode(where))));}catch(Exception e){msg("Maps non disponibile");}
- }
- final Handler handler=new Handler(Looper.getMainLooper());
- final Runnable update=new Runnable(){public void run(){refresh();handler.postDelayed(this,5000);}};
- public void onResume(){super.onResume();update.run();}
- public void onPause(){handler.removeCallbacks(update);super.onPause();}
- void refresh(){
-  SharedPreferences p=Timer.prefs(this);
-  clock.stop();clock.setVisibility(View.GONE);
-  long now=System.currentTimeMillis(),at=p.getLong("end",0);
-  if(at>now){
-   Plan plan=new Plan(at,p.getInt("travel",0),p.getInt("prep",0));
-   int phase=p.getInt("phase",0);
-   long target=now<plan.wake&&phase==0?plan.wake:plan.target(phase);
-   clock.setBase(SystemClock.elapsedRealtime()+target-now);
-   clock.setCountDown(target>now);clock.setVisibility(View.VISIBLE);clock.start();
-   String stage=phase==3?"Arrivo":target==plan.wake?"Inizio preparazione":target<=now?"Ritardo sulla partenza":"Partenza";
-   status.setText(p.getString("title","")+"\n"+stage+" · "+Timer.time(target)+(Timer.exact(this)?"":"\nOrari approssimativi"));
-   return;
-  }
-  if(p.contains("end"))Timer.stop(this);
-  status.setText((p.contains("end")?p.getString("title","")+" · "+Timer.time(p.getLong("end",0)):"Nessun avviso attivo")+(Timer.exact(this)?"":"\nOrari approssimativi"));
- }
- void confirm(long at,int t,int m,String name,String where){
-  if(!getSystemService(NotificationManager.class).areNotificationsEnabled()){msg("Abilita le notifiche di Jarvis");return;}
-  Plan a=new Plan(at,t,m);
-  String info="Viaggio "+t+" min\nInizio "+Timer.time(a.wake)+"\nPartenza "+Timer.time(a.leave)+"\nArrivo "+Timer.time(at)+"\n\nSostituisce l’eventuale avviso attivo.";
-  new AlertDialog.Builder(this).setTitle(name).setMessage(info).setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,w)->{
-   Timer.stop(this);
-   Timer.prefs(this).edit().putLong("id",System.currentTimeMillis()).putLong("end",at).putInt("travel",t).putInt("prep",m).putString("title",name).putString("place",where).apply();
-   Timer.show(this);refresh();
-  }).show();
- }
- public void onRequestPermissionsResult(int code,String[] perms,int[] result){
-  super.onRequestPermissionsResult(code,perms,result);
-  if(code==2&&result.length>0&&result[0]==0)events();
- }
- void events(){
-  if(checkSelfPermission("android.permission.READ_CALENDAR")!=0){requestPermissions(new String[]{"android.permission.READ_CALENDAR"},2);return;}
-  long now=System.currentTimeMillis();
-  ArrayList<String> names=new ArrayList<>(),locations=new ArrayList<>();ArrayList<Long> times=new ArrayList<>();
-  try(Cursor c=Instances.query(getContentResolver(),new String[]{Instances.TITLE,Instances.EVENT_LOCATION,Instances.BEGIN,Instances.ALL_DAY,Instances.CALENDAR_DISPLAY_NAME},now,now+30L*86400000)){
-   while(c!=null&&c.moveToNext()){
-    long at=c.getLong(2);if(at<=now||c.getInt(3)!=0)continue;
-    String n=c.isNull(0)?"Evento":c.getString(0);
-    String date=Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm"));
-    names.add(date+" · "+n+"\n"+c.getString(4)+(n.matches(".*[0-9]{1,2}[:.][0-9]{2}.*")?" · forse Gaia":""));
-    times.add(at);locations.add(c.isNull(1)?"":c.getString(1));
-   }
-  }catch(Exception e){msg("Calendario non disponibile");return;}
-  if(names.isEmpty()){msg("Nessun evento con orario");return;}
-  new AlertDialog.Builder(this).setTitle("Prossimi appuntamenti").setItems(names.toArray(new String[0]),(d,i)->{
-   end=times.get(i);title=names.get(i).split("\n")[0];place=locations.get(i);chosen.setText(names.get(i)+"\n"+place);route();
-  }).show();
  }
 }

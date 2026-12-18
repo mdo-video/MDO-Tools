@@ -15,14 +15,31 @@ public class Timer extends BroadcastReceiver {
  static boolean exact(Context c){return Build.VERSION.SDK_INT<31||c.getSystemService(AlarmManager.class).canScheduleExactAlarms();}
  public void onReceive(Context c,Intent i){
   String key=i.getAction();
-  SharedPreferences p=prefs(c);
-  if(key!=null&&key.startsWith("next")){
-   int phase=p.getInt("phase",0);
-   if(!key.startsWith("next"+phase+"-"+p.getLong("id",0)+"-"))return;
-   if(phase==3){stop(c);return;}
-   p.edit().putInt("phase",1+Integer.parseInt(key.substring(key.lastIndexOf("-")+1))).apply();
+  PendingResult pending=goAsync();
+  new Thread(()->{
+   try{
+    if(key!=null&&key.startsWith("next"))advance(c,key);
+    else{
+     Sync.jobs(c);
+     if("tick".equals(key)&&prefs(c).getLong("end",0)>System.currentTimeMillis()){synchronized(Sync.class){show(c);}}
+     else Sync.sync(c);
+    }
+   }finally{pending.finish();}
+  }).start();
+ }
+ static void advance(Context c,String key){
+  synchronized(Sync.class){
+   SharedPreferences p=prefs(c);int phase=p.getInt("phase",0);
+   String prefix="next"+phase+"-"+p.getLong("id",0)+"-";
+   if(!p.contains("end")||!key.startsWith(prefix))return;
+   int j=Integer.parseInt(key.substring(prefix.length()));
+   if(j<phase||j>3)return;
+   if(j==3){
+    String event=p.getString("event","");
+    if(!event.isEmpty())Sync.cfg(c).edit().putBoolean("done"+event,true).apply();
+    stop(c);Sync.sync(c);
+   }else{p.edit().putInt("phase",j+1).apply();show(c);}
   }
-  show(c);
  }
  static void stop(Context c){
   prefs(c).edit().clear().apply();
@@ -39,29 +56,42 @@ public class Timer extends BroadcastReceiver {
   AlarmManager am=c.getSystemService(AlarmManager.class);
   PendingIntent tick=action(c,"tick");
   am.cancel(tick);
-  long next=phase==0&&now<plan.wake?plan.wake:phase<3&&now<plan.leave?plan.leave:plan.arrival;
+  boolean waiting=phase==0&&now<plan.wake&&!p.getBoolean("started",false);
+  long next=waiting?plan.wake:phase<3&&now<plan.leave?plan.leave:plan.arrival;
+  if(!waiting&&plan.target(phase)-now>15*Plan.MIN)next=Math.min(next,plan.target(phase)-15*Plan.MIN);
   try{
    if(exact(c))am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,tick);
    else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,tick);
   }catch(SecurityException ex){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,tick);}
-  if(now<plan.wake&&phase==0)return;
+  if(waiting)return;
+  boolean started=p.getBoolean("started",false);
+  p.edit().putBoolean("started",true).apply();
   NotificationManager nm=c.getSystemService(NotificationManager.class);
   nm.createNotificationChannel(new NotificationChannel("trip","Preparazione e viaggio",NotificationManager.IMPORTANCE_HIGH));
   long target=plan.target(phase);
   boolean late=now>=target;
-  String title=phase==3?"In viaggio · arrivo "+time(plan.arrival):late?"Partenza in ritardo di":phase==0?"È ora di prepararti":phase==1?"Preparazione":"Pronto · partenza "+time(plan.leave);
-  String detail=p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
+  boolean red=Plan.red(target-now);
+  String title=Plan.caption(phase,target-now);
+  String detail=(p.getBoolean("fallback",false)?"Verifica viaggio · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-   .setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+   .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
    .setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!late)
-   .setOnlyAlertOnce(!late&&phase>0);
+   .setOnlyAlertOnce(started&&!late);
   for(int j=phase;j<4;j++){
-   if(j==3&&phase!=3)break;
+   if(j==3&&phase==0)break;
 
    b.addAction(0,buttons[j],action(c,"next"+phase+"-"+p.getLong("id",0)+"-"+j));
   }
-  if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
-  nm.notify(10,b.build());
+  if(Sync.cfg(c).getBoolean("large",false)){
+   android.widget.RemoteViews rv=new android.widget.RemoteViews(c.getPackageName(),R.layout.countdown);
+   rv.setTextViewText(R.id.info,title+" · "+p.getString("title",""));
+   rv.setTextViewText(R.id.times,"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
+   rv.setTextColor(R.id.remaining,red?0xffff535c:0xff87f1c0);
+   rv.setChronometerCountDown(R.id.remaining,!late);
+   rv.setChronometer(R.id.remaining,SystemClock.elapsedRealtime()+target-now,null,true);
+   b.setStyle(new Notification.DecoratedCustomViewStyle()).setCustomBigContentView(rv);
+  }else if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
+  if(nm.areNotificationsEnabled())nm.notify(10,b.build());
  }
 }

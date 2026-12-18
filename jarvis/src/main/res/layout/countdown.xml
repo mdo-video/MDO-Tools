@@ -1,0 +1,5 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="#10181A" android:padding="10dp">
+<TextView android:id="@+id/info" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="14sp" android:maxLines="1" android:ellipsize="end"/>
+<Chronometer android:id="@+id/remaining" android:layout_width="match_parent" android:layout_height="78dp" android:gravity="center" android:textStyle="bold" android:textSize="60sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="22sp" android:autoSizeMaxTextSize="66sp" android:autoSizeStepGranularity="2sp" android:maxLines="1"/>
+<TextView android:id="@+id/times" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#CFDBDE" android:textSize="13sp"/>
+</LinearLayout>

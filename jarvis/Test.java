@@ -3,6 +3,10 @@ import java.time.*;
 class Test {
  public static void main(String[] args){
   long t=LocalDate.now().atTime(8,0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+  if(!Plan.gaia("10:30 visita")||Plan.gaia("Matrimonio Marco")||!Plan.gaia("Riunione 9.00"))throw new AssertionError();
+  if(!Plan.red(900000)||Plan.red(900001)||!Plan.caption(2,1).equals("Parti tra")||!Plan.caption(3,10).equals("Arrivo tra"))throw new AssertionError();
+  long next=t+3600000;
+  if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   Plan p=new Plan(t,60,40);
   if(p.wake!=t-100*60000L||p.target(1)!=t-3600000||p.target(2)!=p.leave||p.target(3)!=t)throw new AssertionError();
   if(new Plan(t,120,0).wake!=t-210*60000L)throw new AssertionError();

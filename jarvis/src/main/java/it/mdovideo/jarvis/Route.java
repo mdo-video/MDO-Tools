@@ -26,7 +26,7 @@ final class Route {
   if(SystemClock.elapsedRealtime()-last<1100)Thread.sleep(1100);
   last=SystemClock.elapsedRealtime();
   HttpURLConnection h=(HttpURLConnection)new URL("https://routing.openstreetmap.de/routed-car/route/v1/driving/"+coords(a)+";"+coords(b)+"?overview=false&steps=false").openConnection();
-  h.setRequestProperty("User-Agent","MDO-Jarvis/0.1.2 (github.com/mdo-video/MDO-Tools)");
+  h.setRequestProperty("User-Agent","MDO-Jarvis/0.2.0 (github.com/mdo-video/MDO-Tools)");
   h.setConnectTimeout(8000);h.setReadTimeout(10000);h.setInstanceFollowRedirects(false);
   try(BufferedReader r=new BufferedReader(new InputStreamReader(h.getInputStream(),"UTF-8"))){
    StringBuilder s=new StringBuilder();String line;
