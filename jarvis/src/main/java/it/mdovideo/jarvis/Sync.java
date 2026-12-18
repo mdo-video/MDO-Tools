@@ -24,11 +24,11 @@ public class Sync extends JobService {
    .addTriggerContentUri(new JobInfo.TriggerContentUri(CalendarContract.CONTENT_URI,1)).setTriggerContentUpdateDelay(3000).setTriggerContentMaxDelay(15000).build());
  }
  public boolean onStartJob(JobParameters params){
-  pool.execute(()->{try{sync(this);routes(this);}finally{jobFinished(params,false);if(params.getJobId()==42)watch(this);}});return true;
+  pool.execute(()->{try{Creators.refresh(this,params.getJobId()==42);sync(this);routes(this);}finally{jobFinished(params,false);if(params.getJobId()==42)watch(this);}});return true;
  }
  public boolean onStopJob(JobParameters params){return true;}
  static class Event{
-  String key,title,place,cal;long at,until;boolean excluded,done,include;
+  String author="",key,title,place,cal;long at,until;boolean excluded,done,include;
   int duration(Context c){SharedPreferences s=cfg(c);return s.getInt("manual"+key,s.getInt(cache(c),-1));}
   String cache(Context c){return "route:"+cfg(c).getString("from","")+"\n"+place;}
   boolean ok(){return Plan.eligible(at,System.currentTimeMillis(),done,excluded,include);}
@@ -41,7 +41,8 @@ public class Sync extends JobService {
     if(r.getLong(2)<=now||r.getInt(4)!=0||r.getInt(7)==2||r.getInt(8)==2||r.getInt(9)==0)continue;
     Event e=new Event();e.title=r.isNull(0)?"Evento":r.getString(0);e.place=r.isNull(1)?"":r.getString(1).trim();
     e.at=r.getLong(2);e.until=r.getLong(3);e.cal=r.getString(5);e.key=r.getLong(6)+"@"+e.at;
-    e.excluded=Plan.gaia(e.title)||s.getBoolean("gm",true)&&!"GM Calendar".equalsIgnoreCase(e.cal);
+    if("GM Calendar".equalsIgnoreCase(e.cal))e.author=Creators.who(c,e.at,e.title);
+    e.excluded=Plan.excluded(e.title,e.author)||s.getBoolean("gm",true)&&!"GM Calendar".equalsIgnoreCase(e.cal);
     e.done=s.getBoolean("done"+e.key,false);e.include=s.getBoolean("include"+e.key,false);
     list.add(e);
    }

@@ -125,7 +125,7 @@ public class Home extends Activity {
  }
  void runSync(){
   Context app=getApplicationContext();
-  Sync.jobs(app);Sync.pool.execute(()->{Sync.sync(app);Sync.routes(app);});
+  Sync.jobs(app);Sync.pool.execute(()->{Creators.refresh(app,false);Sync.sync(app);Sync.routes(app);});
  }
  void demo(){
   if(Timer.prefs(this).contains("end")){msg("C'è già un appuntamento attivo");return;}
@@ -147,7 +147,7 @@ public class Home extends Activity {
      for(Sync.Event e:events){
       int t=e.duration(this);Plan plan=new Plan(e.at,t<0?(e.place.isEmpty()?0:routing.getInt("fallback",60)):t,routing.getInt("prep"+e.key,0));
       LinearLayout l=card();text(l,date(e.at),14,MINT,true);text(l,e.title,20,WHITE,true);
-      text(l,e.cal+" · "+(e.done?"Fermato":e.ok()?"Incluso":Plan.gaia(e.title)?"Possibile evento di Gaia":"Escluso"),14,GRAY,false);
+      text(l,e.cal+" · "+("G".equals(e.author)?"Autore Gaia":"M".equals(e.author)?"Autore Marco":"Regola titolo")+" · "+(e.done?"Fermato":e.ok()?"Incluso":e.author.isEmpty()&&Plan.gaia(e.title)?"Possibile evento di Gaia":"Escluso"),14,GRAY,false);
       if(!e.place.isEmpty())text(l,e.place,14,GRAY,false);
       if(e.ok()){
        if(plan.wake<until)text(l,"La preparazione si sovrappone all’impegno precedente",14,0xffffbf72,true);
@@ -164,8 +164,70 @@ public class Home extends Activity {
    }catch(Exception ex){runOnUiThread(()->msg("Calendario non disponibile"));}
   }).start();
  }
+ void clearOwners(){
+  synchronized(Creators.class){
+   SharedPreferences s=Creators.prefs(this);s.edit().clear().putInt("rev",s.getInt("rev",0)+1).apply();
+  }
+ }
+ void importOwners(){
+  EditText input=new EditText(this);input.setHint("J1:…");
+  new AlertDialog.Builder(this).setTitle("Autori già verificati").setMessage("Incolla il codice degli eventi. Vale solo per titolo e orario corrispondenti.").setView(input).setNegativeButton("Annulla",null).setPositiveButton("Applica",(d,i)->{
+   String v=input.getText().toString().replaceAll("\\s+","");
+   if(!v.startsWith("J1:")||v.length()>12000){msg("Codice non valido");return;}
+   String[] parts=v.substring(3).split(",");
+   SharedPreferences.Editor edit=Creators.prefs(this).edit();
+   for(String item:parts){
+    if(!item.matches("[MG][a-z0-9]{1,10}[.][a-z0-9]{1,8}")){msg("Codice non valido");return;}
+    edit.putString("import"+item.substring(1),item.substring(0,1));
+   }
+   edit.putString("status","Codice importato · "+parts.length+" riferimenti").apply();runSync();go(1);
+  }).show();
+ }
+ void connect(){
+  SharedPreferences s=Creators.prefs(this);
+  LinearLayout l=panel(false);l.setPadding(dp(20),0,dp(20),0);
+  EditText me=new EditText(this),other=new EditText(this);
+  me.setHint("Email Marco");other.setHint("Email Gaia");me.setText(s.getString("me",""));other.setText(s.getString("other",""));
+  l.addView(me);l.addView(other);
+  new AlertDialog.Builder(this).setTitle("Autori su Google").setMessage("Inserisci gli indirizzi usati per creare gli eventi. Jarvis richiede accesso in sola lettura agli eventi e alla lista dei calendari. Controlla GM Calendar per 90 giorni.").setView(l).setNegativeButton("Annulla",null).setPositiveButton("Continua",(d,i)->{
+   String a=me.getText().toString().trim(),b=other.getText().toString().trim();
+   if(a.equalsIgnoreCase(b)||!android.util.Patterns.EMAIL_ADDRESS.matcher(a).matches()||!android.util.Patterns.EMAIL_ADDRESS.matcher(b).matches()){msg("Verifica i due indirizzi");return;}
+   synchronized(Creators.class){
+    SharedPreferences.Editor ed=s.edit();
+    for(String k:s.getAll().keySet())if(k.startsWith("api"))ed.remove(k);
+    ed.putInt("rev",s.getInt("rev",0)+1).putBoolean("connected",false).putString("me",a).putString("other",b).putString("status","Autorizzazione richiesta").apply();
+   }
+   com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this).authorize(Creators.request()).addOnSuccessListener(this,r->{
+    try{if(r.hasResolution())startIntentSenderForResult(r.getPendingIntent().getIntentSender(),91,null,0,0,0);else receive(r.getAccessToken());}
+    catch(Exception e){authError();}
+   }).addOnFailureListener(this,e->authError());
+  }).show();
+ }
+ void authError(){
+  Creators.prefs(this).edit().putString("status","Google non collegato · controlla autorizzazioni e configurazione OAuth").apply();msg("Google non collegato");render();
+ }
+ protected void onActivityResult(int requestCode,int resultCode,Intent data){
+  super.onActivityResult(requestCode,resultCode,data);
+  if(requestCode!=91)return;
+  if(resultCode!=RESULT_OK||data==null){authError();return;}
+  try{receive(com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data).getAccessToken());}
+  catch(Exception e){authError();}
+ }
+ void receive(String token){
+  int rev=Creators.prefs(this).getInt("rev",0);
+  Sync.pool.execute(()->{
+   try{Creators.load(getApplicationContext(),token,rev);Sync.sync(this);Sync.routes(this);runOnUiThread(()->{if(!isDestroyed())render();});}
+   catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&rev==Creators.prefs(this).getInt("rev",0))authError();});}
+  });
+ }
  void options(){
   label("Impostazioni",26);
+  LinearLayout people=card();
+  text(people,"Autori · GM Calendar",19,WHITE,true);
+  text(people,Creators.prefs(this).getString("status","Autore sconosciuto · uso la regola del titolo"),14,GRAY,false);
+  chip(people,"Collega Google",true,this::connect);
+  chip(people,"Importa codice autori",false,this::importOwners);
+  chip(people,"Rimuovi dati autori",false,()->{clearOwners();runSync();render();});
   LinearLayout l=card();
   text(l,"Agenda automatica",20,WHITE,true);
   text(l,"Eventi con orario nei prossimi 90 giorni. I titoli con un orario sono esclusi per impostazione iniziale. Puoi includerli in Agenda.",15,GRAY,false);

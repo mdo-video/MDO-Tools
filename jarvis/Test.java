@@ -7,6 +7,8 @@ class Test {
   if(!Plan.red(900000)||Plan.red(900001)||!Plan.caption(2,1).equals("Parti tra")||!Plan.caption(3,10).equals("Arrivo tra"))throw new AssertionError();
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
+  if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();
+  if(!Plan.author("Me@example.org","me@example.org","other@example.org").equals("M")||!Plan.author("","a","b").isEmpty()||!Plan.author("other@example.org","a","other@example.org").equals("G"))throw new AssertionError();
   Plan p=new Plan(t,60,40);
   if(p.wake!=t-100*60000L||p.target(1)!=t-3600000||p.target(2)!=p.leave||p.target(3)!=t)throw new AssertionError();
   if(new Plan(t,120,0).wake!=t-210*60000L)throw new AssertionError();
