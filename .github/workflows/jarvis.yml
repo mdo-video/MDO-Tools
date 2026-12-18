@@ -5,39 +5,19 @@ on:
 permissions:
   contents: write
 jobs:
-  apk:
+  publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-      - run: |
-          cd jarvis
-          javac -d /tmp/tests src/main/java/it/mdovideo/jarvis/Plan.java Test.java
-          java -cp /tmp/tests it.mdovideo.jarvis.Test
-          gradle assembleRelease
-      - name: Publish signed Jarvis alpha
-        env:
+      - uses: android-actions/setup-android@v3
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          umask 077
-          tag=jarvis-v0.1.1
-          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
-          dir=$(mktemp -d)
-          trap 'rm -rf "$dir"' EXIT
-          export PASS=$(openssl rand -hex 32)
-          echo "::add-mask::$PASS"
-          keytool -genkeypair -storetype PKCS12 -keystore "$dir/signing-recovery.p12" -storepass:env PASS -keypass:env PASS -alias jarvis -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Jarvis,O=MDO,C=IT'
-          printf %s "$PASS" | openssl pkeyutl -encrypt -pubin -inkey jarvis/recovery-public.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -out "$dir/signing-password.enc"
-          sign="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$sign" sign --ks "$dir/signing-recovery.p12" --ks-pass env:PASS --out Jarvis.apk jarvis/build/outputs/apk/release/*unsigned.apk
-          "$sign" verify --print-certs Jarvis.apk
-          gh release create "$tag" Jarvis.apk "$dir/signing-recovery.p12" "$dir/signing-password.enc" --latest=false --target "$GITHUB_SHA" --title "Jarvis 0.1.1 Alpha" --notes "Calendario, preparazione e viaggio con Live Updates. Versione di prova separata dalla precedente Alpha. Durata viaggio manuale, un evento alla volta. Installa solo Jarvis.apk."
+          set -eu
+          for n in {1..60}; do
+            if gh release download "jarvis-signed-$GITHUB_SHA" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
+            sleep 10
+          done
+          test -s Jarvis.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep 'certificate SHA-256 digest: 32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b'
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='3'"
+          gh release create jarvis-v0.1.2 Jarvis.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title "Jarvis 0.1.2 Alpha" --notes "Calcolo automatico dei minuti in auto dal luogo dell’evento. Salva la partenza una volta. Stima OSRM senza traffico live."

@@ -11,6 +11,62 @@ import android.database.Cursor;
 import java.time.*;
 import java.util.ArrayList;
 public class Home extends Activity {
+ TextView details; EditText origin; int request;
+ SharedPreferences routing;
+ void configure(){
+  routing=getSharedPreferences("routing",0);
+  origin=new EditText(this);origin.setHint("Partenza abituale · via, civico e città");origin.setSingleLine();
+  origin.setText(routing.getString("from",""));box.addView(origin);
+  origin.addTextChangedListener(new android.text.TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+   public void onTextChanged(CharSequence s,int a,int b,int c){}
+   public void afterTextChanged(android.text.Editable s){request++;travel.setText("");details.setText("Salva la nuova partenza per ricalcolare.");}
+  });
+  button("Salva partenza e attiva stima auto",()->{
+   String from=origin.getText().toString().trim();
+   if(from.isEmpty()){msg("Inserisci la partenza");return;}
+   new AlertDialog.Builder(this).setTitle("Calcolo automatico in auto")
+    .setMessage("La partenza resta sul dispositivo. Per ogni evento scelto Android cerca gli indirizzi e invia le due coordinate al servizio OSRM di FOSSGIS, che registra le richieste. Puoi disattivare il calcolo cancellando la partenza salvata.")
+    .setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,i)->{routing.edit().putString("from",from).apply();route();}).show();
+  });
+  button("Dimentica partenza",()->{routing.edit().clear().apply();origin.setText("");details.setText("Stima automatica disattivata");});
+  details=label("",15);details.setTextColor(0xff84e4cf);
+  label("OSRM · © OpenStreetMap contributors · www.openstreetmap.org/copyright",12);
+ }
+ boolean current(int id){return !isDestroyed()&&!isFinishing()&&request==id;}
+ void resolve(int id,String kind,String query,java.util.function.Consumer<android.location.Address> done){
+  new Thread(()->{
+   try{
+    java.util.List<android.location.Address> list=Route.resolve(getApplicationContext(),query);
+    runOnUiThread(()->{
+     if(!current(id))return;
+     if(list.size()==1){done.accept(list.get(0));return;}
+     String[] lines=new String[list.size()];
+     for(int j=0;j<lines.length;j++)lines[j]=list.get(j).getAddressLine(0);
+     new AlertDialog.Builder(this).setTitle(kind+" · scegli indirizzo").setItems(lines,(d,k)->{if(current(id))done.accept(list.get(k));}).setOnCancelListener(d->fail(id)).show();
+    });
+   }catch(Exception e){runOnUiThread(()->fail(id));}
+  }).start();
+ }
+ void fail(int id){if(current(id))details.setText("Percorso non disponibile. Controlla gli indirizzi o inserisci i minuti.");}
+ void route(){
+  int id=++request;travel.setText("");
+  String from=routing.getString("from","");
+  if(end==0){details.setText("Partenza salvata. Scegli un evento.");return;}
+  if(place.trim().isEmpty()){details.setText("Evento senza luogo. Indica i minuti, anche 0.");return;}
+  if(from.isEmpty()||!from.equals(origin.getText().toString().trim())){details.setText("Salva la partenza per calcolare il viaggio.");return;}
+  details.setText("Calcolo del percorso in auto…");
+  resolve(id,"Partenza",from,a->resolve(id,"Destinazione",place.trim(),b->new Thread(()->{
+   try{
+    double[] result=Route.estimate(a,b);
+    runOnUiThread(()->{
+     if(!current(id))return;
+     if(travel.length()==0)travel.setText(String.valueOf((int)result[0]));
+     details.setText(a.getAddressLine(0)+" → "+b.getAddressLine(0)+String.format(java.util.Locale.ITALY,"\n%.1f km · %.0f min in auto · senza traffico live",result[1],result[0]));
+    });
+   }catch(Exception e){runOnUiThread(()->fail(id));}
+  }).start()));
+ }
  LinearLayout box; TextView status,chosen; Chronometer clock; EditText travel,prep;
  long end;String title="",place="";
  int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
@@ -35,7 +91,7 @@ public class Home extends Activity {
   button("Scegli dal calendario",this::events);
   chosen=label("Seleziona un evento nei prossimi 30 giorni.",16);
   button("Controlla il percorso in Maps",()->maps(place));
-  travel=field("Viaggio in minuti");prep=field("Preparazione 40–90 min · vuoto per auto");
+  travel=field("Minuti di viaggio · automatici o manuali");configure();prep=field("Preparazione 40–90 min · vuoto per auto");
   button("Calcola gli orari",()->{
    try{
     int t=Integer.parseInt(travel.getText().toString()),m=prep.length()==0?0:Integer.parseInt(prep.getText().toString());
@@ -80,7 +136,7 @@ public class Home extends Activity {
  void confirm(long at,int t,int m,String name,String where){
   if(!getSystemService(NotificationManager.class).areNotificationsEnabled()){msg("Abilita le notifiche di Jarvis");return;}
   Plan a=new Plan(at,t,m);
-  String info="Inizio "+Timer.time(a.wake)+"\nPartenza "+Timer.time(a.leave)+"\nArrivo "+Timer.time(at)+"\n\nSostituisce l’eventuale avviso attivo.";
+  String info="Viaggio "+t+" min\nInizio "+Timer.time(a.wake)+"\nPartenza "+Timer.time(a.leave)+"\nArrivo "+Timer.time(at)+"\n\nSostituisce l’eventuale avviso attivo.";
   new AlertDialog.Builder(this).setTitle(name).setMessage(info).setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,w)->{
    Timer.stop(this);
    Timer.prefs(this).edit().putLong("id",System.currentTimeMillis()).putLong("end",at).putInt("travel",t).putInt("prep",m).putString("title",name).putString("place",where).apply();
@@ -106,7 +162,7 @@ public class Home extends Activity {
   }catch(Exception e){msg("Calendario non disponibile");return;}
   if(names.isEmpty()){msg("Nessun evento con orario");return;}
   new AlertDialog.Builder(this).setTitle("Prossimi appuntamenti").setItems(names.toArray(new String[0]),(d,i)->{
-   end=times.get(i);title=names.get(i).split("\n")[0];place=locations.get(i);chosen.setText(names.get(i)+"\n"+place);
+   end=times.get(i);title=names.get(i).split("\n")[0];place=locations.get(i);chosen.setText(names.get(i)+"\n"+place);route();
   }).show();
  }
 }
