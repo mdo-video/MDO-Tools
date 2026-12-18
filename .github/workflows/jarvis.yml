@@ -8,16 +8,15 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: android-actions/setup-android@v3
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           for n in {1..60}; do
-            if gh release download "jarvis-signed-$GITHUB_SHA" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
+            if gh release download "jarvis-signed-a6d7c0c4ba3430211b995f83f97312403d900867" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
             sleep 10
           done
           test -s Jarvis.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep 'certificate SHA-256 digest: 32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b'
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='3'"
-          gh release create jarvis-v0.1.2 Jarvis.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title "Jarvis 0.1.2 Alpha" --notes "Calcolo automatico dei minuti in auto dal luogo dell’evento. Salva la partenza una volta. Stima OSRM senza traffico live."
+          gh release create jarvis-v0.1.2 Jarvis.apk -R "$GITHUB_REPOSITORY" --target a6d7c0c4ba3430211b995f83f97312403d900867 --latest=false --title "Jarvis 0.1.2 Alpha" --notes "Calcolo automatico dei minuti in auto dal luogo dell’evento. Salva la partenza una volta. Stima OSRM senza traffico live."
