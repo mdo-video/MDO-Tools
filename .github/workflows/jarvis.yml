@@ -13,18 +13,18 @@ jobs:
         run: |
           set -eu
           for n in {1..60}; do
-            if gh release download "jarvis-signed-a7c17e2347185d5f7b243bdde18ce4973324fb75" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
+            if gh release download "jarvis-signed-650a1a3a6ffc5752fdd6d0dae32dd41f4e56c636" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
             sleep 10
           done
           test -s Jarvis.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep 'certificate SHA-256 digest: 32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b'
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='7'"
-          tag=jarvis-v0.2.3
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='8'"
+          tag=jarvis-v0.2.4
           repo="$GITHUB_REPOSITORY"
           sha=$(sha256sum Jarvis.apk | cut -d' ' -f1)
           signer=32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b
-          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s Jarvis.apk)" --arg url "https://github.com/$repo/releases/download/$tag/Jarvis.apk" '{schema:1,repo:"MDO-Tools",apps:[{package:"it.mdovideo.jarvis.store",version:"0.2.3-alpha",code:7,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"HyperIsland con fase e countdown nel titolo"}]}' > mdo-update.json
-          gh release create "$tag" Jarvis.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "Jarvis 0.2.3 Alpha" --notes "HyperIsland con fase e tempo residuo. Seleziona HyperIsland in Impostazioni. Il collegamento Google richiede configurazione OAuth."
+          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s Jarvis.apk)" --arg url "https://github.com/$repo/releases/download/$tag/Jarvis.apk" '{schema:1,repo:"MDO-Tools",apps:[{package:"it.mdovideo.jarvis.store",version:"0.2.4-alpha",code:8,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"Viaggio da GPS e avvio di Maps con Partito"}]}' > mdo-update.json
+          gh release create "$tag" Jarvis.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "Jarvis 0.2.4 Alpha" --notes "Attiva GPS in Viaggio. Per i calcoli in background autorizza la posizione anche ad app chiusa. Il collegamento Google richiede configurazione OAuth."
           curl -fsSL --retry 4 "https://github.com/$repo/releases/latest/download/mdo-update.json" -o live.json
           cmp live.json mdo-update.json
           cat live.json
