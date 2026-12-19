@@ -88,11 +88,9 @@ public class Home extends Activity {
   clock=label("",105);clock.setGravity(Gravity.CENTER);clock.setSingleLine(true);clock.setHorizontallyScrolling(false);clock.setAutoSizeTextTypeUniformWithConfiguration(22,146,1,2);
   clock.setFontFeatureSettings("tnum");clock.setIncludeFontPadding(false);clock.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(134)));
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(1000);box.addView(progress,-1,dp(14));
-  LinearLayout actions=panel(true);box.addView(actions);
-  for(int j=0;j<4;j++){
-   int k=j;String key="next"+phase+"-"+p.getLong("id",0)+"-"+j;
-   TextView b=chip(actions,Timer.buttons[j],j==phase,()->{if(k==3)finishEvent(key);else if(k==2)startActivity(new Intent(this,Depart.class).setAction(key));else send(key);});
-   b.setTextSize(13);b.setPadding(0,0,0,0);if(j<phase){b.setEnabled(false);b.setAlpha(.42f);}
+  if(phase==3||p.getBoolean("started",false)){
+   String key="next"+phase+"-"+p.getLong("id",0)+"-3";
+   button("Stop",()->send(key));
   }
   LinearLayout l=card();text(l,p.getString("title",""),22,WHITE,true);text(l,date(at),15,GRAY,false);
   String dest=p.getString("place","");if(!dest.isEmpty())text(l,dest,15,GRAY,false);
@@ -108,11 +106,12 @@ public class Home extends Activity {
   tick();
  }
  void send(String key){sendBroadcast(new Intent(this,Timer.class).setAction(key));}
- void finishEvent(String key){new AlertDialog.Builder(this).setTitle("Fermare il timer?").setMessage("Jarvis passerà al prossimo appuntamento disponibile.").setPositiveButton("Arrivato",(d,i)->send(key)).setNegativeButton("Annulla",null).show();}
+
  void tick(){
   if(clock==null)return;
   SharedPreferences p=Timer.prefs(this);long now=System.currentTimeMillis();int ph=p.getInt("phase",0);
   Plan plan=new Plan(p.getLong("end",0),p.getInt("travel",0),p.getInt("prep",0));
+  if(plan.departing(ph,now)&&p.contains("end"))Timer.worker.execute(()->{synchronized(Sync.class){Timer.show(getApplicationContext());}});
   boolean waiting=ph==0&&now<plan.wake&&!p.getBoolean("started",false);
   long target=waiting?plan.wake:plan.target(ph),left=target-now;
   stage.setText(waiting?"INIZIA TRA":Plan.caption(ph,left).toUpperCase(java.util.Locale.ITALIAN));
@@ -263,7 +262,7 @@ public class Home extends Activity {
   else{end=selected.at;place=selected.place;title=selected.title;label(title+" · "+date(end),18);label(place,15);}
   travel=new EditText(this);travel.setInputType(2);travel.setHint("Minuti in auto");configure();
   if(selected==null)return;
-  box.addView(travel);prep=field("Preparazione 40–90 min · vuoto per auto");
+  box.addView(travel);prep=field("Preparazione 30–90 min · vuoto per auto");
   int minutes=selected.duration(this),pr=routing.getInt("prep"+selected.key,0);
   if(minutes>=0)travel.setText(""+minutes);else if(routing.getBoolean("online",false))route();
   if(pr>0)prep.setText(""+pr);
@@ -273,7 +272,7 @@ public class Home extends Activity {
   chip(box,"Salva e includi",true,()->{
    try{
     int t=Integer.parseInt(travel.getText().toString()),m=prep.length()==0?0:Integer.parseInt(prep.getText().toString());
-    if(t<0||t>1440||m!=0&&(m<40||m>90)||end<=System.currentTimeMillis())throw new IllegalArgumentException();
+    if(t<0||t>1440||m!=0&&(m<30||m>90)||end<=System.currentTimeMillis())throw new IllegalArgumentException();
     String key=selected.key;
     routing.edit().remove("single:"+key).putInt("manual"+key,t).putInt("prep"+key,m).putBoolean("include"+key,true).putBoolean("done"+key,false).apply();
     if(Sync.enabled(this))runSync();
@@ -287,11 +286,11 @@ public class Home extends Activity {
  }
  final Runnable update=new Runnable(){public void run(){
   if(tab==3&&liveStatus!=null&&liveStatus.isAttachedToWindow())liveStatus.setText(Timer.status(Home.this)+Xiaomi.status());
-  if(tab==0){if(Timer.prefs(Home.this).getLong("end",Long.MAX_VALUE)<=System.currentTimeMillis())runSync();if(!state().equals(stamp))render();else tick();}
+  if(tab==0){if(!state().equals(stamp))render();else tick();}
   h.postDelayed(this,1000);
  }};
- public void onResume(){super.onResume();runSync();update.run();}
- public void onPause(){h.removeCallbacks(update);super.onPause();}
+ public void onResume(){super.onResume();Depart.foreground=new java.lang.ref.WeakReference<>(this);runSync();update.run();}
+ public void onPause(){if(Depart.foreground.get()==this)Depart.foreground.clear();h.removeCallbacks(update);super.onPause();}
  public void onRequestPermissionsResult(int code,String[] perms,int[] result){
   super.onRequestPermissionsResult(code,perms,result);
   if(code==71||code==72){if(code==71&&Origin.allowed(this))routing.edit().putBoolean("gps",true).putBoolean("online",true).apply();runSync();render();return;}

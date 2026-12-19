@@ -6,7 +6,7 @@ class Plan {
  Plan(long end,int travel,int prep){
   arrival=end; leave=end-travel*MIN;
   int hour=Instant.ofEpochMilli(leave).atZone(ZoneId.systemDefault()).getHour();
-  int automatic=hour<7?90:hour<9?75:hour<11?60:hour<13?50:40;
+  int automatic=hour<8?90:hour<15?50:30;
   wake=leave-(prep==0?automatic:prep)*MIN;
  }
  long leadStart(){return wake-30*MIN;}
@@ -51,5 +51,9 @@ class Plan {
   return (left<0?"Ritardo +":phase<0?"Inizia tra ":phase==3?"Arrivo tra ":phase==2?"Parti tra ":"Preparati in ")+duration;
  }
  static boolean eligible(long at,long now,boolean done,boolean excluded,boolean include){return at>now&&!done&&(!excluded||include);}
+ boolean departing(int phase,long now){return phase!=3&&now>=leave;}
+ static boolean keepEstimate(boolean started,int previous,int current,boolean missing){
+  return missing||started&&current<=previous+5;
+ }
  long target(int phase){return phase<0?wake:phase==3?arrival:leave;}
 }

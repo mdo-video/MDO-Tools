@@ -68,6 +68,7 @@ public class Sync extends JobService {
  }
  static synchronized void sync(Context c){
   SharedPreferences p=Timer.prefs(c),s=cfg(c);long now=System.currentTimeMillis();
+  if(p.contains("end")&&(p.getInt("phase",0)==3||p.getBoolean("started",false)&&p.getLong("end",0)<=now)){Timer.show(c);return;}
   if(p.contains("end")&&p.getLong("end",0)<=now)Timer.stop(c);
   String old=p.getString("event","");
   if(p.contains("end")&&old.isEmpty()){Timer.show(c);return;}
@@ -84,7 +85,10 @@ public class Sync extends JobService {
   if(!same)Timer.stop(c);
   int t=e.duration(c); boolean fallback=t<0;
   if(fallback)t=e.place.isEmpty()?0:s.getInt("fallback",60);
-  if(same&&p.getInt("phase",0)==3){Timer.show(c);return;}
+  if(same&&!s.contains("manual"+e.key)&&!p.getBoolean("fallback",false)&&e.place.equals(p.getString("place",""))&&
+     Plan.keepEstimate(p.getBoolean("started",false),p.getInt("travel",0),t,fallback)){
+   Timer.show(c);return;
+  }
   SharedPreferences.Editor edit=p.edit().putString("source",fallback?"Da verificare":e.source(c)).putInt("meters",fallback||s.contains("manual"+e.key)?0:s.getInt("meters"+e.cache(c),0)).putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
     .putInt("prep",s.getInt("prep"+e.key,0)).putInt("travel",t).putBoolean("fallback",fallback);
   if(!same)edit.putLong("id",now);

@@ -6,7 +6,7 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 
 public class Timer extends BroadcastReceiver {
- static final String[] buttons={"Sveglio","Pronto","Partito","Arrivato"};
+
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("plan",0);}
  static String time(long t){return Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"));}
  static PendingIntent action(Context c,String key){
@@ -34,13 +34,11 @@ public class Timer extends BroadcastReceiver {
    SharedPreferences p=prefs(c);int phase=p.getInt("phase",0);
    String prefix="next"+phase+"-"+p.getLong("id",0)+"-";
    if(!p.contains("end")||!key.startsWith(prefix))return;
-   int j=Integer.parseInt(key.substring(prefix.length()));
-   if(j<phase||j>3)return;
-   if(j==3){
+   if(key.equals(prefix+"3")){
     String event=p.getString("event","");
     if(!event.isEmpty())Sync.cfg(c).edit().putBoolean("done"+event,true).apply();
     stop(c);Sync.sync(c);
-   }else{p.edit().putInt("phase",j+1).apply();show(c);}
+   }
   }
  }
  static final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -68,7 +66,7 @@ public class Timer extends BroadcastReceiver {
   if(!p.contains("end")||Sync.cfg(c).getBoolean("large",false))return;
   long now=System.currentTimeMillis();
   Plan plan=new Plan(p.getLong("end",0),p.getInt("travel",0),p.getInt("prep",0));
-  if(now>=plan.arrival){Sync.sync(c);return;}
+  if(plan.departing(p.getInt("phase",0),now)){show(c);return;}
   if(!p.getBoolean("started",false)){
    if(plan.lead(now))display(c,p,plan,-1,now,true,true);
    else if(now>=plan.wake)show(c);
@@ -160,7 +158,11 @@ public class Timer extends BroadcastReceiver {
   Plan plan=new Plan(p.getLong("end",0),p.getInt("travel",0),p.getInt("prep",0));
   long now=System.currentTimeMillis();
   int phase=p.getInt("phase",0);
-  if(now>=plan.arrival){stop(c);return;}
+  boolean departing=plan.departing(phase,now);
+  if(departing){
+   phase=3;p.edit().putInt("phase",3).apply();
+   if(now<plan.arrival)Depart.auto(p.getLong("id",0));
+  }
   AlarmManager am=c.getSystemService(AlarmManager.class);
   PendingIntent tick=action(c,"tick");
   am.cancel(tick);
@@ -169,7 +171,7 @@ public class Timer extends BroadcastReceiver {
   boolean nativeMode=!Sync.cfg(c).getBoolean("large",false);
   if(waiting&&nativeMode&&now<plan.leadStart())next=plan.leadStart();
   if(!waiting&&plan.target(phase)-now>15*Plan.MIN)next=Math.min(next,plan.target(phase)-15*Plan.MIN);
-  try{
+  if(next>now)try{
    if(exact(c))am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,tick);
    else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,tick);
   }catch(SecurityException ex){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,tick);}
@@ -181,7 +183,7 @@ public class Timer extends BroadcastReceiver {
   c.getSystemService(NotificationManager.class).cancel(12);
   boolean started=p.getBoolean("started",false);
   p.edit().putBoolean("started",true).apply();
-  display(c,p,plan,phase,now,started,false);
+  display(c,p,plan,phase,now,started&&!departing,false);
  }
  static void display(Context c,SharedPreferences p,Plan plan,int phase,long now,boolean started,boolean refresh){
   NotificationManager nm=c.getSystemService(NotificationManager.class);
@@ -203,13 +205,15 @@ public class Timer extends BroadcastReceiver {
    .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
    .setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!late)
-   .setOnlyAlertOnce(refresh||started&&!late);
+   .setOnlyAlertOnce(refresh||started);
   if(lead)b.setTimeoutAfter(target-now).setOnlyAlertOnce(true);
-  else for(int j=phase;j<4;j++){
-   if(j==3&&phase==0)break;
-
-   String key="next"+phase+"-"+p.getLong("id",0)+"-"+j;
-   b.addAction(0,buttons[j],j==2?PendingIntent.getActivity(c,2,new Intent(c,Depart.class).setAction(key),PendingIntent.FLAG_IMMUTABLE):action(c,key));
+  else {
+   long id=p.getLong("id",0);
+   b.addAction(0,"Stop",action(c,"next"+phase+"-"+id+"-3"));
+   if(phase==3&&!p.getString("place","").isEmpty()){
+    b.setContentIntent(PendingIntent.getActivity(c,2,new Intent(c,Depart.class).setAction("maps-"+id),PendingIntent.FLAG_IMMUTABLE));
+    b.setContentText("Tocca per aprire Maps · "+detail);
+   }
   }
   if(large){
    cancelIsland(c);

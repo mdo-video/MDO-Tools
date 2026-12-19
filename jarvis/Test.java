@@ -22,7 +22,14 @@ class Test {
   if(!Plan.island(2,650000).equals("Parti tra 10:50")||Plan.bright(650000,true)==Plan.bright(649000,true)||!Plan.bright(650000,false)||Plan.bright(650000,true)!=Plan.bright(649001,true))throw new AssertionError();
   Plan p=new Plan(t,60,40);
   if(p.lead(p.wake-1800001)||!p.lead(p.wake-1800000)||!p.lead(p.wake-1)||p.lead(p.wake)||p.target(-1)!=p.wake||!Plan.island(-1,1453000).equals("Inizia tra 24:13"))throw new AssertionError();
+  if(p.departing(0,p.leave-1)||!p.departing(0,p.leave)||p.departing(3,p.arrival+1))throw new AssertionError();
+  if(!Plan.keepEstimate(false,37,60,true)||!Plan.keepEstimate(true,37,42,false)||!Plan.keepEstimate(true,37,15,false)||Plan.keepEstimate(true,37,43,false)||Plan.keepEstimate(false,37,35,false))throw new AssertionError();
   if(p.wake!=t-100*60000L||p.target(1)!=t-3600000||p.target(2)!=p.leave||p.target(3)!=t)throw new AssertionError();
+  for(int m:new int[]{0,479,480,899,900,1439}){
+   long leave=LocalDate.of(2026,12,20).atStartOfDay(ZoneId.systemDefault()).plusMinutes(m).toInstant().toEpochMilli();
+   Plan slot=new Plan(leave+37*Plan.MIN,37,0);
+   if(slot.wake!=leave-(m<480?90:m<900?50:30)*Plan.MIN)throw new AssertionError();
+  }
   if(new Plan(t,120,0).wake!=t-210*60000L)throw new AssertionError();
  }
 }
