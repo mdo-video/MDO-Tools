@@ -14,6 +14,7 @@ class Test {
   if(!Plan.island(3,2735000).equals("Arrivo tra 45:35")||!Plan.island(1,3844000).equals("Preparati in 1:04:04")||!Plan.island(2,899999).equals("Parti tra 15:00")||!Plan.island(1,-5000).equals("Ritardo +00:05"))throw new AssertionError();
   if(!Plan.usableFix(600000,500)||Plan.usableFix(600001,1)||Plan.usableFix(0,501)||Plan.usableFix(-1,20)||Plan.usableFix(10,Float.NaN))throw new AssertionError();
   Plan p=new Plan(t,60,40);
+  if(p.lead(p.wake-1800001)||!p.lead(p.wake-1800000)||!p.lead(p.wake-1)||p.lead(p.wake)||p.target(-1)!=p.wake||!Plan.island(-1,1453000).equals("Inizia tra 24:13"))throw new AssertionError();
   if(p.wake!=t-100*60000L||p.target(1)!=t-3600000||p.target(2)!=p.leave||p.target(3)!=t)throw new AssertionError();
   if(new Plan(t,120,0).wake!=t-210*60000L)throw new AssertionError();
  }

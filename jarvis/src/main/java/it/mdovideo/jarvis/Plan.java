@@ -9,6 +9,8 @@ class Plan {
   int automatic=hour<7?90:hour<9?75:hour<11?60:hour<13?50:40;
   wake=leave-(prep==0?automatic:prep)*MIN;
  }
+ long leadStart(){return wake-30*MIN;}
+ boolean lead(long now){return now>=leadStart()&&now<wake;}
  static boolean usableFix(long age,float accuracy){return age>=0&&age<=10*MIN&&accuracy>0&&accuracy<=500;}
  static String ref(long at,String title){return Long.toString(at/60000,36)+"."+Integer.toUnsignedString(title.trim().hashCode(),36);}
  static boolean excluded(String title,String author){return "G".equals(author)||"X".equals(author)||author.isEmpty()&&gaia(title);}
@@ -31,8 +33,8 @@ class Plan {
  static String island(int phase,long left){
   long secs=left>0?(left+999)/1000:Math.abs(left)/1000;
   String duration=(secs>=3600?secs/3600+":":"")+String.format(java.util.Locale.ITALY,"%02d:%02d",secs/60%60,secs%60);
-  return (left<0?"Ritardo +":phase==3?"Arrivo tra ":phase==2?"Parti tra ":"Preparati in ")+duration;
+  return (left<0?"Ritardo +":phase<0?"Inizia tra ":phase==3?"Arrivo tra ":phase==2?"Parti tra ":"Preparati in ")+duration;
  }
  static boolean eligible(long at,long now,boolean done,boolean excluded,boolean include){return at>now&&!done&&(!excluded||include);}
- long target(int phase){return phase==3?arrival:leave;}
+ long target(int phase){return phase<0?wake:phase==3?arrival:leave;}
 }

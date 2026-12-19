@@ -58,16 +58,22 @@ public class Timer extends BroadcastReceiver {
   }else if(!active&&screen!=null){app.unregisterReceiver(screen);screen=null;}
  }
  static void cancelIsland(Context c){
+  c.getSystemService(NotificationManager.class).cancel(12);
   screenWatch(c.getApplicationContext(),false);
   ui.removeCallbacksAndMessages(tag);
   c.getSystemService(AlarmManager.class).cancel(action(c,"island"));
  }
  static void refreshIsland(Context c){
   SharedPreferences p=prefs(c);
-  if(!p.getBoolean("started",false)||Sync.cfg(c).getBoolean("large",false))return;
+  if(!p.contains("end")||Sync.cfg(c).getBoolean("large",false))return;
   long now=System.currentTimeMillis();
   Plan plan=new Plan(p.getLong("end",0),p.getInt("travel",0),p.getInt("prep",0));
   if(now>=plan.arrival){Sync.sync(c);return;}
+  if(!p.getBoolean("started",false)){
+   if(plan.lead(now))display(c,p,plan,-1,now,true,true);
+   else if(now>=plan.wake)show(c);
+   return;
+  }
   display(c,p,plan,p.getInt("phase",0),now,true,true);
  }
  static void islandUpdates(Context c,long now,long target,boolean refresh){
@@ -113,7 +119,7 @@ public class Timer extends BroadcastReceiver {
    if(Boolean.FALSE.equals(NotificationManager.class.getMethod("canPostPromotedNotifications").invoke(n)))return "Live Updates non autorizzate da Android";
    int promoted=Notification.class.getField("FLAG_PROMOTED_ONGOING").getInt(null);
    for(android.service.notification.StatusBarNotification item:n.getActiveNotifications()){
-    if(item.getId()==10||item.getId()==11)return (item.getNotification().flags&promoted)!=0?"Android ha promosso la notifica":"Notifica attiva · Android non segnala la promozione";
+    if(item.getId()==10||item.getId()==11||item.getId()==12)return (item.getNotification().flags&promoted)!=0?"Android ha promosso la notifica":"Notifica attiva · Android non segnala la promozione";
    }
   }catch(ReflectiveOperationException ignored){}
   return prefs(c).getBoolean("started",false)?"Timer in corso":"In attesa dell’inizio della preparazione";
@@ -121,6 +127,7 @@ public class Timer extends BroadcastReceiver {
  static void preview(Context c){
   NotificationManager n=c.getSystemService(NotificationManager.class);
   if(!n.areNotificationsEnabled()){android.widget.Toast.makeText(c,status(c),1).show();return;}
+  for(android.service.notification.StatusBarNotification item:n.getActiveNotifications())if(item.getId()==12){android.widget.Toast.makeText(c,status(c),1).show();return;}
   if(prefs(c).getBoolean("started",false)){mode(c,false);return;}
   n.createNotificationChannel(new NotificationChannel("trip","Preparazione e viaggio",NotificationManager.IMPORTANCE_HIGH));
   Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
@@ -143,12 +150,19 @@ public class Timer extends BroadcastReceiver {
   am.cancel(tick);
   boolean waiting=phase==0&&now<plan.wake&&!p.getBoolean("started",false);
   long next=waiting?plan.wake:phase<3&&now<plan.leave?plan.leave:plan.arrival;
+  boolean nativeMode=!Sync.cfg(c).getBoolean("large",false);
+  if(waiting&&nativeMode&&now<plan.leadStart())next=plan.leadStart();
   if(!waiting&&plan.target(phase)-now>15*Plan.MIN)next=Math.min(next,plan.target(phase)-15*Plan.MIN);
   try{
    if(exact(c))am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,tick);
    else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,tick);
   }catch(SecurityException ex){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,tick);}
-  if(waiting)return;
+  if(waiting){
+   if(nativeMode&&plan.lead(now))display(c,p,plan,-1,now,false,false);
+   else cancelIsland(c);
+   return;
+  }
+  c.getSystemService(NotificationManager.class).cancel(12);
   boolean started=p.getBoolean("started",false);
   p.edit().putBoolean("started",true).apply();
   display(c,p,plan,phase,now,started,false);
@@ -156,20 +170,25 @@ public class Timer extends BroadcastReceiver {
  static void display(Context c,SharedPreferences p,Plan plan,int phase,long now,boolean started,boolean refresh){
   NotificationManager nm=c.getSystemService(NotificationManager.class);
   if(!nm.areNotificationsEnabled()){cancelIsland(c);return;}
-  if(!refresh)
+  boolean lead=phase<0;
+  if(lead&&!refresh){
+   NotificationChannel ch=new NotificationChannel("lead","Attesa preparazione",NotificationManager.IMPORTANCE_DEFAULT);
+   ch.setSound(null,null);ch.enableVibration(false);nm.createNotificationChannel(ch);
+  }else if(!lead&&!refresh)
   nm.createNotificationChannel(new NotificationChannel("trip","Preparazione e viaggio",NotificationManager.IMPORTANCE_HIGH));
   long target=plan.target(phase);
   boolean late=now>=target;
-  boolean red=Plan.red(target-now);
-  boolean large=Sync.cfg(c).getBoolean("large",false);
+  boolean red=!lead&&Plan.red(target-now);
+  boolean large=!lead&&Sync.cfg(c).getBoolean("large",false);
   String title=large?Plan.caption(phase,target-now):Plan.island(phase,target-now);
   String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
-  Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+  Notification.Builder b=new Notification.Builder(c,lead?"lead":"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
    .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
    .setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!late)
    .setOnlyAlertOnce(refresh||started&&!late);
-  for(int j=phase;j<4;j++){
+  if(lead)b.setTimeoutAfter(target-now).setOnlyAlertOnce(true);
+  else for(int j=phase;j<4;j++){
    if(j==3&&phase==0)break;
 
    String key="next"+phase+"-"+p.getLong("id",0)+"-"+j;
@@ -183,7 +202,7 @@ public class Timer extends BroadcastReceiver {
     .setCustomBigContentView(layout(c,R.layout.countdown,p,plan,phase,target,now));
   }else if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
   if(!refresh)nm.cancel(11);
-  nm.notify(10,b.build());
+  nm.notify(lead?12:10,b.build());
   if(!large)islandUpdates(c,now,target,refresh);
  }
  static android.widget.RemoteViews layout(Context c,int resource,SharedPreferences p,Plan plan,int phase,long target,long now){
