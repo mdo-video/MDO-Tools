@@ -13,18 +13,18 @@ jobs:
         run: |
           set -eu
           for n in {1..60}; do
-            if gh release download "jarvis-signed-5997a0f83988a2f05707c43252ef9cff34bfa760" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
+            if gh release download "jarvis-signed-5e2f70002f8698f8043c833d8e80b116d5b25423" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
             sleep 10
           done
           test -s Jarvis.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep 'certificate SHA-256 digest: 32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b'
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='10'"
-          tag=jarvis-v0.2.6
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='11'"
+          tag=jarvis-v0.2.7
           repo="$GITHUB_REPOSITORY"
           sha=$(sha256sum Jarvis.apk | cut -d' ' -f1)
           signer=32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b
-          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s Jarvis.apk)" --arg url "https://github.com/$repo/releases/download/$tag/Jarvis.apk" '{schema:1,repo:"MDO-Tools",apps:[{package:"it.mdovideo.jarvis.store",version:"0.2.6-alpha",code:10,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"HyperIsland nativa e prova di 60 secondi"}]}' > mdo-update.json
-          gh release create "$tag" Jarvis.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "Jarvis 0.2.6 Alpha" --notes "Ripristinato il cronometro nativo. Impostazioni → HyperIsland per prova, ripristino e verifica delle autorizzazioni."
+          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s Jarvis.apk)" --arg url "https://github.com/$repo/releases/download/$tag/Jarvis.apk" '{schema:1,repo:"MDO-Tools",apps:[{package:"it.mdovideo.jarvis.store",version:"0.2.7-alpha",code:11,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"HyperIsland prima della preparazione"}]}' > mdo-update.json
+          gh release create "$tag" Jarvis.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "Jarvis 0.2.7 Alpha" --notes "HyperIsland con conto alla rovescia silenzioso nei 30 minuti prima della preparazione."
           curl -fsSL --retry 4 "https://github.com/$repo/releases/latest/download/mdo-update.json" -o live.json
           cmp live.json mdo-update.json
           cat live.json
