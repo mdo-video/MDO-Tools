@@ -194,10 +194,12 @@ public class Timer extends BroadcastReceiver {
   }
   String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,lead?"lead":"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-   .setColor(accent).setContentTitle(heading).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+   .setColor(accent).setContentTitle(heading).setContentText(large?detail:heading).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
    .setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!late)
    .setOnlyAlertOnce(refresh||started&&!late);
+  // HyperOS may use either compact field. Keep event details in the expanded view.
+  if(!large)b.setStyle(new Notification.BigTextStyle().bigText(detail));
   if(lead)b.setTimeoutAfter(target-now).setOnlyAlertOnce(true);
   else for(int j=phase;j<4;j++){
    if(j==3&&phase==0)break;
