@@ -237,9 +237,18 @@ public class Home extends Activity {
   });
   boolean large=routing.getBoolean("large",false);
   text(l,"Notifica",16,WHITE,true);
-  chip(l,"HyperIsland",!large,()->{Timer.mode(this,false);go(3);});
+  boolean custom=!large&&routing.getBoolean("compactMdo",false)&&android.provider.Settings.canDrawOverlays(this);
+  chip(l,"HyperIsland",!large&&!custom,()->{Sync.cfg(this).edit().remove("compactMdo").apply();Timer.mode(this,false);go(3);});
   chip(l,"Timer grande",large,()->{Timer.mode(this,true);go(3);});
-  if(large)text(l,"Timer grande disattiva HyperIsland. Il timer nella Home resta grande in entrambe le modalità.",14,GRAY,false);
+  chip(l,"Isola MDO",custom,()->{
+   if(!android.provider.Settings.canDrawOverlays(this)){
+    try{startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())),817);}
+    catch(Exception e){msg("Consenti a Jarvis di mostrarsi sopra altre app.");}
+   }else enableMdo();
+  });
+  text(l,"Isola MDO mostra il timer sopra le altre app, sotto la barra di stato. Negli ultimi 15 minuti la scritta pulsa in rosso. I comandi restano nelle notifiche.",14,GRAY,false);
+  if(custom)text(l,"Isola MDO attiva a telefono sbloccato",14,MINT,false);
+  else if(large)text(l,"Timer grande disattiva HyperIsland. Il timer nella Home resta grande in entrambe le modalità.",14,GRAY,false);
   else{
    liveStatus=text(l,Timer.status(this),14,MINT,false);
    chip(l,Timer.prefs(this).getBoolean("started",false)?"Ripristina HyperIsland":"Prova HyperIsland · 60 s",false,()->{Timer.preview(this);msg("Controlla la barra di stato nella Home del telefono");});
@@ -247,6 +256,17 @@ public class Home extends Activity {
   }
   button("Notifiche di Jarvis",()->startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName())));
   button("Prova il timer · ultimi 15 minuti",this::demo);
+ }
+ void enableMdo(){
+  Sync.cfg(this).edit().putBoolean("compactMdo",true).apply();
+  Timer.mode(this,false);go(3);
+ }
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request==817){
+   if(android.provider.Settings.canDrawOverlays(this))enableMdo();
+   else msg("Permesso non concesso. Modalità invariata.");
+  }
  }
  void trip(){
   label("Viaggio",28);
