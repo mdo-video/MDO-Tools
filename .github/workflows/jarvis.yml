@@ -1,4 +1,4 @@
-name: Jarvis Android
+name: InTempo Android
 on:
   push:
     branches: [jarvis-store]
@@ -13,18 +13,19 @@ jobs:
         run: |
           set -eu
           for n in {1..60}; do
-            if gh release download "jarvis-signed-9095ea2a5e5ac5e3f03b04c05a17675cff7b36e8" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
+            if gh release download "jarvis-signed-ebd2f530b3380a3e65ed99b6ddf16bb5236cf655" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
             sleep 10
           done
           test -s Jarvis.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep 'certificate SHA-256 digest: 32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b'
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='20'"
-          tag=jarvis-v0.2.16
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='21'"
+          mv Jarvis.apk InTempo.apk
+          tag=jarvis-v0.2.17
           repo="$GITHUB_REPOSITORY"
-          sha=$(sha256sum Jarvis.apk | cut -d' ' -f1)
+          sha=$(sha256sum InTempo.apk | cut -d' ' -f1)
           signer=32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b
-          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s Jarvis.apk)" --arg url "https://github.com/$repo/releases/download/$tag/Jarvis.apk" '{schema:1,repo:"MDO-Tools",apps:[{package:"it.mdovideo.jarvis.store",version:"0.2.16-alpha",code:20,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"Preparazione 90/50/30 min, viaggio automatico e Stop"}]}' > mdo-update.json
-          gh release create "$tag" Jarvis.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "Jarvis 0.2.16 Alpha" --notes "Viaggio automatico alla partenza, Maps in primo piano o con tocco sulla notifica. Stop per passare al prossimo evento. Fasce 90/50/30 minuti."
+          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s InTempo.apk)" --arg url "https://github.com/$repo/releases/download/$tag/InTempo.apk" '{schema:1,repo:"MDO-Tools",apps:[{name:"InTempo",package:"it.mdovideo.jarvis.store",version:"0.2.17-alpha",code:21,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"Jarvis diventa InTempo. Nuovo nome e icona."}]}' > mdo-update.json
+          gh release create "$tag" InTempo.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "InTempo 0.2.17 Alpha" --notes "Jarvis diventa InTempo. Nuova icona, stessi eventi e impostazioni."
           curl -fsSL --retry 4 "https://github.com/$repo/releases/latest/download/mdo-update.json" -o live.json
           cmp live.json mdo-update.json
           cat live.json
