@@ -134,7 +134,8 @@ public class Timer extends BroadcastReceiver {
   for(int j=phase;j<4;j++){
    if(j==3&&phase==0)break;
 
-   b.addAction(0,buttons[j],action(c,"next"+phase+"-"+p.getLong("id",0)+"-"+j));
+   String key="next"+phase+"-"+p.getLong("id",0)+"-"+j;
+   b.addAction(0,buttons[j],j==2?PendingIntent.getActivity(c,2,new Intent(c,Depart.class).setAction(key),PendingIntent.FLAG_IMMUTABLE):action(c,key));
   }
   if(large){
    cancelIsland(c);

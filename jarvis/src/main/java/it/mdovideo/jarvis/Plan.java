@@ -9,6 +9,7 @@ class Plan {
   int automatic=hour<7?90:hour<9?75:hour<11?60:hour<13?50:40;
   wake=leave-(prep==0?automatic:prep)*MIN;
  }
+ static boolean usableFix(long age,float accuracy){return age>=0&&age<=10*MIN&&accuracy>0&&accuracy<=500;}
  static String ref(long at,String title){return Long.toString(at/60000,36)+"."+Integer.toUnsignedString(title.trim().hashCode(),36);}
  static boolean excluded(String title,String author){return "G".equals(author)||!"M".equals(author)&&gaia(title);}
  static String author(String email,String me,String other){

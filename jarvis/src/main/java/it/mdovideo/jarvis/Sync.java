@@ -24,13 +24,18 @@ public class Sync extends JobService {
    .addTriggerContentUri(new JobInfo.TriggerContentUri(CalendarContract.CONTENT_URI,1)).setTriggerContentUpdateDelay(3000).setTriggerContentMaxDelay(15000).build());
  }
  public boolean onStartJob(JobParameters params){
-  pool.execute(()->{try{Creators.refresh(this,params.getJobId()==42);sync(this);routes(this);}finally{jobFinished(params,false);if(params.getJobId()==42)watch(this);}});return true;
+  pool.execute(()->{try{Creators.refresh(this,params.getJobId()==42);sync(this);routes(this,true);}finally{jobFinished(params,false);if(params.getJobId()==42)watch(this);}});return true;
  }
  public boolean onStopJob(JobParameters params){return true;}
+ static volatile long generation;
+ static volatile String fix="";
+ static boolean goodOrigin(){return !fix.isEmpty()&&Origin.good(Origin.last);}
  static class Event{
   String author="",key,title,place,cal;long at,until;boolean excluded,done,include;
   int duration(Context c){SharedPreferences s=cfg(c);return s.getInt("manual"+key,s.getInt(cache(c),-1));}
-  String cache(Context c){return "route:"+cfg(c).getString("from","")+"\n"+place;}
+  boolean gps(Context c){return Origin.active(c)&&goodOrigin()&&!cfg(c).contains("manual"+key);}
+  String source(Context c){return cfg(c).contains("manual"+key)?"Manuale":gps(c)?"GPS":"Indirizzo salvato";}
+  String cache(Context c){if(gps(c))return "live:"+key+"@"+generation+"@"+place;return "route:"+cfg(c).getString("from","")+"\n"+place;}
   boolean ok(){return Plan.eligible(at,System.currentTimeMillis(),done,excluded,include);}
  }
  static List<Event> read(Context c){
@@ -67,7 +72,8 @@ public class Sync extends JobService {
   if(!same)Timer.stop(c);
   int t=e.duration(c); boolean fallback=t<0;
   if(fallback)t=e.place.isEmpty()?0:s.getInt("fallback",60);
-  SharedPreferences.Editor edit=p.edit().putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
+  if(same&&p.getInt("phase",0)==3){Timer.show(c);return;}
+  SharedPreferences.Editor edit=p.edit().putString("source",fallback?"Da verificare":e.source(c)).putInt("meters",fallback||s.contains("manual"+e.key)?0:s.getInt("meters"+e.cache(c),0)).putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
     .putInt("prep",s.getInt("prep"+e.key,0)).putInt("travel",t).putBoolean("fallback",fallback);
   if(!same)edit.putLong("id",now);
   edit.apply();Timer.show(c);
@@ -82,27 +88,43 @@ public class Sync extends JobService {
   }
   return true;
  }
- static void routes(Context c){
-  SharedPreferences s=cfg(c);String from=s.getString("from","");
-  if(!enabled(c)||!s.getBoolean("online",false)||from.isEmpty())return;
+ static void routes(Context c){routes(c,false);}
+ static void routes(Context c,boolean job){
+  SharedPreferences s=cfg(c);
+  if(!enabled(c)||!s.getBoolean("online",false))return;
   try{
+   List<Event> all=read(c);
+   boolean need=false;
+   for(Event e:all)if(e.ok()&&!e.place.isEmpty()&&!s.contains("manual"+e.key)){need=true;break;}
+   if(!need||Timer.prefs(c).getInt("phase",0)==3)return;
+   String gps=Origin.get(c,job);
+   if(!gps.equals(fix)){
+    fix=gps;generation=System.currentTimeMillis();
+    SharedPreferences.Editor clear=s.edit();
+    for(String k:s.getAll().keySet())if(k.startsWith("live:")||k.startsWith("meterslive:")||k.startsWith("retrylive:"))clear.remove(k);
+    clear.apply();
+   }
+   String home=s.getString("from","");
+   String from=gps.isEmpty()?home:gps;
+   if(from.isEmpty()){sync(c);return;}
    int count=0;
-   for(Event e:read(c)){
+   for(Event e:all){
     if(!e.ok()||e.place.isEmpty()||e.duration(c)>=0)continue;
     if(++count>2||!enabled(c)||!s.getBoolean("online",false))break;
     String k=e.cache(c);long now=System.currentTimeMillis();
-    if(now-s.getLong("retry"+k,0)<3600000)continue;
+    if(now-s.getLong("retry"+k,0)<300000)continue;
     s.edit().putLong("retry"+k,now).apply();
     try{
      List<Address> a=Route.resolve(c,from),b=Route.resolve(c,e.place);
      if(!samePlace(a)||!samePlace(b))continue;
-     if(!enabled(c)||!s.getBoolean("online",false)||!from.equals(s.getString("from","")))break;
+     if(!enabled(c)||!s.getBoolean("online",false)||!home.equals(s.getString("from",""))||!gps.isEmpty()&&!Origin.active(c)||!k.equals(e.cache(c)))break;
      double[] value=Route.estimate(a.get(0),b.get(0));
-     if(s.getBoolean("online",false)&&from.equals(s.getString("from",""))){
-      s.edit().putInt(k,(int)value[0]).apply();sync(c);
+     if(s.getBoolean("online",false)&&k.equals(e.cache(c))){
+      s.edit().putInt(k,(int)value[0]).putInt("meters"+k,(int)Math.round(value[1]*1000)).apply();sync(c);
      }
     }catch(Exception ignored){}
    }
+   sync(c);
   }catch(Exception ignored){}
  }
 }

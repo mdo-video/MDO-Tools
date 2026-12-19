@@ -91,11 +91,13 @@ public class Home extends Activity {
   LinearLayout actions=panel(true);box.addView(actions);
   for(int j=0;j<4;j++){
    int k=j;String key="next"+phase+"-"+p.getLong("id",0)+"-"+j;
-   TextView b=chip(actions,Timer.buttons[j],j==phase,()->{if(k==3)finishEvent(key);else send(key);});
+   TextView b=chip(actions,Timer.buttons[j],j==phase,()->{if(k==3)finishEvent(key);else if(k==2)startActivity(new Intent(this,Depart.class).setAction(key));else send(key);});
    b.setTextSize(13);b.setPadding(0,0,0,0);if(j<phase){b.setEnabled(false);b.setAlpha(.42f);}
   }
   LinearLayout l=card();text(l,p.getString("title",""),22,WHITE,true);text(l,date(at),15,GRAY,false);
   String dest=p.getString("place","");if(!dest.isEmpty())text(l,dest,15,GRAY,false);
+  if(p.contains("source"))line(l,"Origine",p.getString("source",""));
+  if(p.getInt("meters",0)>0)line(l,"Percorso",String.format(java.util.Locale.ITALY,"%.1f km",p.getInt("meters",0)/1000.0));
   line(l,"Preparazione",Timer.time(plan.wake));line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio",minutes+" min");line(l,"Arrivo",Timer.time(at));
   if(phase<3&&p.getBoolean("fallback",false))text(l,dest.isEmpty()?"Luogo assente · viaggio impostato a 0 min":"Stima non confermata · margine provvisorio "+minutes+" min",15,0xffffbf72,true);
   if(phase<3&&p.getBoolean("fallback",false))chip(l,"Verifica percorso",false,()->go(1));
@@ -263,6 +265,7 @@ public class Home extends Activity {
   int minutes=selected.duration(this),pr=routing.getInt("prep"+selected.key,0);
   if(minutes>=0)travel.setText(""+minutes);else if(routing.getBoolean("online",false))route();
   if(pr>0)prep.setText(""+pr);
+  if(routing.contains("manual"+selected.key))button("Ripristina viaggio automatico",()->{routing.edit().remove("manual"+selected.key).apply();runSync();go(2);});
   button("Ricalcola percorso",()->{if(routing.getBoolean("online",false))route();else msg("Salva prima la partenza");});
   button("Verifica in Maps",()->maps(place));
   chip(box,"Salva e includi",true,()->{
@@ -288,6 +291,7 @@ public class Home extends Activity {
  public void onPause(){h.removeCallbacks(update);super.onPause();}
  public void onRequestPermissionsResult(int code,String[] perms,int[] result){
   super.onRequestPermissionsResult(code,perms,result);
+  if(code==71||code==72){if(code==71&&Origin.allowed(this))routing.edit().putBoolean("gps",true).putBoolean("online",true).apply();runSync();render();return;}
   if(code==2&&result.length>0&&result[0]==0){if(requested)routing.edit().putBoolean("auto",true).apply();runSync();render();}
   requested=false;
  }
@@ -296,7 +300,26 @@ public class Home extends Activity {
   if(where.isEmpty()){msg("Indirizzo assente");return;}
   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+Uri.encode(where))));}catch(Exception e){msg("Maps non disponibile");}
  }
+ void enableGps(){
+  new AlertDialog.Builder(this).setTitle("Partenza dalla posizione attuale")
+   .setMessage("Jarvis usa una posizione puntuale per stimare il viaggio e invia le coordinate a OSRM di FOSSGIS, che registra le richieste. Se il GPS manca, usa la partenza salvata. Puoi consentire separatamente la posizione in background.")
+   .setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,i)->{
+    if(!Origin.allowed(this))requestPermissions(new String[]{Origin.fine,Origin.coarse},71);
+    else{routing.edit().putBoolean("gps",true).putBoolean("online",true).apply();runSync();render();}
+   }).show();
+ }
  void configure(){
+  LinearLayout gpsCard=card();
+  text(gpsCard,"Punto di partenza",18,WHITE,true);
+  text(gpsCard,Origin.active(this)?Origin.background(this)?"GPS anche in background":"GPS con app aperta":"Usa la posizione del telefono per calcolare il viaggio.",14,GRAY,false);
+  chip(gpsCard,Origin.active(this)?"Disattiva GPS":"Attiva GPS",!Origin.active(this),()->{
+   if(!Origin.active(this)){enableGps();return;}
+   routing.edit().putBoolean("gps",false).putBoolean("online",!routing.getString("from","").isEmpty()).apply();Origin.last=null;runSync();render();
+  });
+  if(Origin.active(this)&&!Origin.background(this))chip(gpsCard,"Posizione → Consenti sempre",false,()->{
+   if(Build.VERSION.SDK_INT==29)requestPermissions(new String[]{Origin.bg},72);
+   else startActivity(new Intent("android.settings.APPLICATION_DETAILS_SETTINGS",Uri.parse("package:"+getPackageName())));
+  });
   routing=getSharedPreferences("routing",0);
   origin=new EditText(this);origin.setHint("Partenza abituale · via, civico e città");origin.setSingleLine();
   origin.setText(routing.getString("from",""));box.addView(origin);
@@ -312,7 +335,7 @@ public class Home extends Activity {
     .setMessage("La partenza resta sul dispositivo. Anche in background per gli eventi inclusi, Android cerca gli indirizzi e invia le due coordinate al servizio OSRM di FOSSGIS, che registra le richieste. Puoi disattivare il calcolo cancellando la partenza salvata.")
     .setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,i)->{routing.edit().putString("from",from).putBoolean("online",true).apply();route();runSync();}).show();
   });
-  button("Dimentica partenza",()->{SharedPreferences.Editor editor=routing.edit().remove("from").remove("online");for(String k:routing.getAll().keySet())if(k.startsWith("route:")||k.startsWith("retryroute:"))editor.remove(k);editor.apply();runSync();origin.setText("");details.setText("Stima automatica disattivata");});
+  button("Dimentica partenza",()->{SharedPreferences.Editor editor=routing.edit().remove("from").putBoolean("online",Origin.active(this));for(String k:routing.getAll().keySet())if(k.startsWith("route:")||k.startsWith("retryroute:")||k.startsWith("metersroute:"))editor.remove(k);editor.apply();runSync();origin.setText("");details.setText("Indirizzo rimosso");});
   details=label("",15);details.setTextColor(0xff84e4cf);
   label("OSRM · © OpenStreetMap contributors · https://www.openstreetmap.org/copyright",12).setAutoLinkMask(1);
  }
@@ -337,7 +360,18 @@ public class Home extends Activity {
   String from=routing.getString("from","");
   if(end==0){details.setText("Partenza salvata. Scegli un evento.");return;}
   if(place.trim().isEmpty()){details.setText("Evento senza luogo. Indica i minuti, anche 0.");return;}
-  if(from.isEmpty()||!from.equals(origin.getText().toString().trim())){details.setText("Salva la partenza per calcolare il viaggio.");return;}
+  if(Origin.active(this)){
+   details.setText("Cerco posizione…");
+   new Thread(()->{String gps=Origin.get(getApplicationContext(),false);runOnUiThread(()->{
+    if(!current(id))return;
+    if(!gps.isEmpty()&&Origin.active(this))calculate(id,gps,true);
+    else if(!from.isEmpty())calculate(id,from,false);else fail(id);
+   });}).start();return;
+  }
+  calculate(id,from,false);
+ }
+ void calculate(int id,String from,boolean gps){
+  if(from.isEmpty()||!gps&&!from.equals(origin.getText().toString().trim())){details.setText("Salva la partenza per calcolare il viaggio.");return;}
   details.setText("Calcolo del percorso in auto…");
   resolve(id,"Partenza",from,a->resolve(id,"Destinazione",place.trim(),b->new Thread(()->{
    try{
@@ -345,7 +379,7 @@ public class Home extends Activity {
     runOnUiThread(()->{
      if(!current(id))return;
      if(tab==2&&travel.length()==0)travel.setText(String.valueOf((int)result[0]));
-     details.setText(a.getAddressLine(0)+" → "+b.getAddressLine(0)+String.format(java.util.Locale.ITALY,"\n%.1f km · %.0f min in auto · senza traffico live",result[1],result[0]));
+     details.setText((gps?"GPS":a.getAddressLine(0))+" → "+b.getAddressLine(0)+String.format(java.util.Locale.ITALY,"\n%.1f km · %.0f min in auto · senza traffico live",result[1],result[0]));
     });
    }catch(Exception e){runOnUiThread(()->fail(id));}
   }).start()));
