@@ -15,6 +15,7 @@ public class Timer extends BroadcastReceiver {
  static boolean exact(Context c){return Build.VERSION.SDK_INT<31||c.getSystemService(AlarmManager.class).canScheduleExactAlarms();}
  public void onReceive(Context c,Intent i){
   String key=i.getAction();
+  if("endPreview".equals(key)){c.getSystemService(NotificationManager.class).cancel(11);return;}
   PendingResult pending=goAsync();
   new Thread(()->{
    try{
@@ -63,7 +64,7 @@ public class Timer extends BroadcastReceiver {
  }
  static void refreshIsland(Context c){
   SharedPreferences p=prefs(c);
-  if(!p.getBoolean("started",false)||Sync.cfg(c).getBoolean("large",true))return;
+  if(!p.getBoolean("started",false)||Sync.cfg(c).getBoolean("large",false))return;
   long now=System.currentTimeMillis();
   Plan plan=new Plan(p.getLong("end",0),p.getInt("travel",0),p.getInt("prep",0));
   if(now>=plan.arrival){Sync.sync(c);return;}
@@ -92,6 +93,43 @@ public class Timer extends BroadcastReceiver {
   prefs(c).edit().clear().apply();
   c.getSystemService(AlarmManager.class).cancel(action(c,"tick"));
   c.getSystemService(NotificationManager.class).cancel(10);
+ }
+ static void mode(Context c,boolean large){
+  Sync.cfg(c).edit().putBoolean("large",large).apply();
+  Context app=c.getApplicationContext();
+  worker.execute(()->{synchronized(Sync.class){
+   cancelIsland(app);
+   NotificationManager n=app.getSystemService(NotificationManager.class);
+   n.cancel(11);n.cancel(10);show(app);
+  }});
+ }
+ static String status(Context c){
+  NotificationManager n=c.getSystemService(NotificationManager.class);
+  if(!n.areNotificationsEnabled())return "Notifiche di Jarvis disattivate";
+  NotificationChannel channel=n.getNotificationChannel("trip");
+  if(channel!=null&&channel.getImportance()==NotificationManager.IMPORTANCE_NONE)return "Canale Preparazione e viaggio disattivato";
+  if(Build.VERSION.SDK_INT<36)return "Live Updates richiede Android 16 o successivo";
+  try{
+   if(Boolean.FALSE.equals(NotificationManager.class.getMethod("canPostPromotedNotifications").invoke(n)))return "Live Updates non autorizzate da Android";
+   int promoted=Notification.class.getField("FLAG_PROMOTED_ONGOING").getInt(null);
+   for(android.service.notification.StatusBarNotification item:n.getActiveNotifications()){
+    if(item.getId()==10||item.getId()==11)return (item.getNotification().flags&promoted)!=0?"Android ha promosso la notifica":"Notifica attiva · Android non segnala la promozione";
+   }
+  }catch(ReflectiveOperationException ignored){}
+  return prefs(c).getBoolean("started",false)?"Timer in corso":"In attesa dell’inizio della preparazione";
+ }
+ static void preview(Context c){
+  NotificationManager n=c.getSystemService(NotificationManager.class);
+  if(!n.areNotificationsEnabled()){android.widget.Toast.makeText(c,status(c),1).show();return;}
+  if(prefs(c).getBoolean("started",false)){mode(c,false);return;}
+  n.createNotificationChannel(new NotificationChannel("trip","Preparazione e viaggio",NotificationManager.IMPORTANCE_HIGH));
+  Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+   .setContentTitle("Prova HyperIsland").setContentText("Timer di 60 secondi").setOngoing(true)
+   .setWhen(System.currentTimeMillis()+60000).setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
+   .setTimeoutAfter(60000).setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
+   .addAction(0,"Termina prova",action(c,"endPreview"));
+  Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);
+  n.notify(11,b.build());
  }
  static void show(Context c){
   SharedPreferences p=prefs(c);
@@ -123,13 +161,13 @@ public class Timer extends BroadcastReceiver {
   long target=plan.target(phase);
   boolean late=now>=target;
   boolean red=Plan.red(target-now);
-  boolean large=Sync.cfg(c).getBoolean("large",true);
+  boolean large=Sync.cfg(c).getBoolean("large",false);
   String title=large?Plan.caption(phase,target-now):Plan.island(phase,target-now);
   String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
    .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
-   .setWhen(target).setShowWhen(false).setUsesChronometer(false).setChronometerCountDown(!late)
+   .setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!late)
    .setOnlyAlertOnce(refresh||started&&!late);
   for(int j=phase;j<4;j++){
    if(j==3&&phase==0)break;
@@ -144,6 +182,7 @@ public class Timer extends BroadcastReceiver {
     .setCustomHeadsUpContentView(layout(c,R.layout.popup,p,plan,phase,target,now))
     .setCustomBigContentView(layout(c,R.layout.countdown,p,plan,phase,target,now));
   }else if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
+  if(!refresh)nm.cancel(11);
   nm.notify(10,b.build());
   if(!large)islandUpdates(c,now,target,refresh);
  }

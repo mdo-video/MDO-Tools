@@ -207,6 +207,11 @@ public class Home extends Activity {
     .setPositiveButton("Rimuovi",(b,j)->{routing.edit().remove(k).remove("display:"+k).apply();runSync();render();}).show();
   }).show();
  }
+ TextView liveStatus;
+ void liveSettings(){
+  try{startActivity(new Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()));}
+  catch(Exception unavailable){startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()));}
+ }
  void options(){
   label("Impostazioni",26);
   LinearLayout people=card();
@@ -230,11 +235,16 @@ public class Home extends Activity {
   if(Build.VERSION.SDK_INT>=31&&!Timer.exact(this))button("Autorizza orari precisi",()->{
    try{startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",Uri.parse("package:"+getPackageName())));}catch(Exception e){msg("Verifica Sveglie e promemoria nelle impostazioni.");}
   });
-  boolean large=routing.getBoolean("large",true);
+  boolean large=routing.getBoolean("large",false);
   text(l,"Notifica",16,WHITE,true);
-  chip(l,"HyperIsland · Arrivo tra 45:35",!large,()->{routing.edit().putBoolean("large",false).apply();runSync();go(3);});
-  chip(l,"Timer grande",large,()->{routing.edit().putBoolean("large",true).apply();runSync();go(3);});
-  text(l,"HyperIsland mostra fase e countdown nel titolo. Timer grande usa la notifica personalizzata.",14,GRAY,false);
+  chip(l,"HyperIsland",!large,()->{Timer.mode(this,false);go(3);});
+  chip(l,"Timer grande",large,()->{Timer.mode(this,true);go(3);});
+  if(large)text(l,"Timer grande disattiva HyperIsland. Il timer nella Home resta grande in entrambe le modalità.",14,GRAY,false);
+  else{
+   liveStatus=text(l,Timer.status(this),14,MINT,false);
+   chip(l,Timer.prefs(this).getBoolean("started",false)?"Ripristina HyperIsland":"Prova HyperIsland · 60 s",false,()->{Timer.preview(this);msg("Controlla la barra di stato nella Home del telefono");});
+   chip(l,"Autorizzazioni Live Updates",false,this::liveSettings);
+  }
   button("Notifiche di Jarvis",()->startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName())));
   button("Prova il timer · ultimi 15 minuti",this::demo);
  }
@@ -268,6 +278,7 @@ public class Home extends Activity {
   });
  }
  final Runnable update=new Runnable(){public void run(){
+  if(tab==3&&liveStatus!=null&&liveStatus.isAttachedToWindow())liveStatus.setText(Timer.status(Home.this));
   if(tab==0){if(Timer.prefs(Home.this).getLong("end",Long.MAX_VALUE)<=System.currentTimeMillis())runSync();if(!state().equals(stamp))render();else tick();}
   h.postDelayed(this,1000);
  }};
