@@ -59,7 +59,6 @@ public class Timer extends BroadcastReceiver {
  }
  static void cancelIsland(Context c){
   c.getSystemService(NotificationManager.class).cancel(12);
-  Capsule.hide();
   screenWatch(c.getApplicationContext(),false);
   ui.removeCallbacksAndMessages(tag);
   c.getSystemService(AlarmManager.class).cancel(action(c,"island"));
@@ -196,18 +195,17 @@ public class Timer extends BroadcastReceiver {
    String key="next"+phase+"-"+p.getLong("id",0)+"-"+j;
    b.addAction(0,buttons[j],j==2?PendingIntent.getActivity(c,2,new Intent(c,Depart.class).setAction(key),PendingIntent.FLAG_IMMUTABLE):action(c,key));
   }
-  boolean custom=!large&&interactive&&Sync.cfg(c).getBoolean("compactMdo",false)
-    &&android.provider.Settings.canDrawOverlays(c)&&!c.getSystemService(KeyguardManager.class).isKeyguardLocked();
-  if(custom)Capsule.update(c.getApplicationContext(),title,red);else Capsule.hide();
   if(large){
    cancelIsland(c);
    b.setUsesChronometer(false).setShowWhen(false).setStyle(new Notification.DecoratedCustomViewStyle())
     .setCustomContentView(layout(c,R.layout.compact,p,plan,phase,target,now))
     .setCustomHeadsUpContentView(layout(c,R.layout.popup,p,plan,phase,target,now))
     .setCustomBigContentView(layout(c,R.layout.countdown,p,plan,phase,target,now));
-  }else if(!(custom&&Capsule.visible)&&Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
+  }else if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
   if(!refresh)nm.cancel(11);
-  nm.notify(lead?12:10,b.build());
+  Notification note=b.build();
+  if(!large&&interactive)Xiaomi.apply(c,note,title,detail,phase,target-now,red);
+  nm.notify(lead?12:10,note);
   if(!large)islandUpdates(c,now,target,refresh,interactive);
  }
  static android.widget.RemoteViews layout(Context c,int resource,SharedPreferences p,Plan plan,int phase,long target,long now){
