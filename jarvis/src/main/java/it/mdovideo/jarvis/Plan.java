@@ -30,6 +30,17 @@ class Plan {
  static boolean gaia(String s){return s.matches("(?s).*\\b(?:[01]?\\d|2[0-3])[:.][0-5]\\d\\b.*");}
  static boolean red(long left){return left<=15*MIN;}
  static String caption(int phase,long left){return left<=0?"In ritardo di":phase==3?"Arrivo tra":phase==2?"Parti tra":"Preparati in";}
+ static long nextUpdate(long left,boolean interactive){
+  long period=interactive?1000L:MIN;
+  long remainder=Math.floorMod(left,period);
+  return (remainder==0?period:remainder)+20;
+ }
+ static String ambient(int phase,long left,String deadline){
+  String label=phase<0?"Inizio":phase==3?"Arrivo":phase==2?"Partenza":"Preparati";
+  String amount=left>0?(left+MIN-1)/MIN+" min":left==0?"ora":"+"+(-left/MIN)+" min";
+  if(left<0&&left>-MIN)amount="ritardo <1 min";
+  return label+" "+amount+" · "+deadline;
+ }
  static String island(int phase,long left){
   long secs=left>0?(left+999)/1000:Math.abs(left)/1000;
   String duration=(secs>=3600?secs/3600+":":"")+String.format(java.util.Locale.ITALY,"%02d:%02d",secs/60%60,secs%60);

@@ -50,8 +50,8 @@ public class Timer extends BroadcastReceiver {
  static synchronized void screenWatch(Context app,boolean active){
   if(active&&screen==null){
    screen=new BroadcastReceiver(){public void onReceive(Context ctx,Intent i){
-    if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()))ui.removeCallbacksAndMessages(tag);
-    else worker.execute(()->{synchronized(Sync.class){refreshIsland(app);}});
+    ui.removeCallbacksAndMessages(tag);
+    worker.execute(()->{synchronized(Sync.class){refreshIsland(app);}});
    }};
    IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_SCREEN_OFF);
    if(Build.VERSION.SDK_INT>=33)app.registerReceiver(screen,filter,Context.RECEIVER_NOT_EXPORTED);else app.registerReceiver(screen,filter);
@@ -76,18 +76,18 @@ public class Timer extends BroadcastReceiver {
   }
   display(c,p,plan,p.getInt("phase",0),now,true,true);
  }
- static void islandUpdates(Context c,long now,long target,boolean refresh){
+ static void islandUpdates(Context c,long now,long target,boolean refresh,boolean interactive){
   Context app=c.getApplicationContext();
   screenWatch(app,true);
   ui.removeCallbacksAndMessages(tag);
-  if(app.getSystemService(PowerManager.class).isInteractive()){
-   long delay=Math.floorMod(target-now,1000L);
-   ui.postAtTime(()->worker.execute(()->{synchronized(Sync.class){refreshIsland(app);}}),tag,SystemClock.uptimeMillis()+(delay==0?1000:delay)+20);
-  }
+  // Uptime callbacks pause in suspend. RTC below is a non-waking fallback.
+  long delay=Plan.nextUpdate(target-now,interactive);
+  ui.postAtTime(()->worker.execute(()->{synchronized(Sync.class){refreshIsland(app);}}),tag,SystemClock.uptimeMillis()+delay);
   AlarmManager am=app.getSystemService(AlarmManager.class);
   PendingIntent old=PendingIntent.getBroadcast(app,0,new Intent(app,Timer.class).setAction("island"),PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE);
-  if(!refresh||old==null||now>=prefs(app).getLong("islandNext",0)){
-   long next=now+60000;
+  long next=now+Plan.nextUpdate(target-now,false);
+  long scheduled=prefs(app).getLong("islandNext",0);
+  if(!refresh||old==null||scheduled!=next){
    prefs(app).edit().putLong("islandNext",next).apply();
    PendingIntent pi=action(app,"island");
    try{if(exact(app))am.setExact(AlarmManager.RTC,next,pi);else am.set(AlarmManager.RTC,next,pi);}
@@ -180,7 +180,8 @@ public class Timer extends BroadcastReceiver {
   boolean late=now>=target;
   boolean red=!lead&&Plan.red(target-now);
   boolean large=!lead&&Sync.cfg(c).getBoolean("large",false);
-  String title=large?Plan.caption(phase,target-now):Plan.island(phase,target-now);
+  boolean interactive=c.getSystemService(PowerManager.class).isInteractive();
+  String title=large?Plan.caption(phase,target-now):interactive?Plan.island(phase,target-now):Plan.ambient(phase,target-now,time(target));
   String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,lead?"lead":"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
    .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -203,7 +204,7 @@ public class Timer extends BroadcastReceiver {
   }else if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
   if(!refresh)nm.cancel(11);
   nm.notify(lead?12:10,b.build());
-  if(!large)islandUpdates(c,now,target,refresh);
+  if(!large)islandUpdates(c,now,target,refresh,interactive);
  }
  static android.widget.RemoteViews layout(Context c,int resource,SharedPreferences p,Plan plan,int phase,long target,long now){
   android.widget.RemoteViews rv=new android.widget.RemoteViews(c.getPackageName(),resource);
