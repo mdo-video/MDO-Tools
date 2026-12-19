@@ -7,14 +7,16 @@ import android.os.*;
 import org.json.JSONObject;
 
 final class Xiaomi {
- private static volatile int access;
+ private static volatile int access,protocol;
+ static boolean allowed(){return access==1&&protocol>=3;}
  private static volatile long checked=-60000;
  static String status(){
-  return access==1?"\nXiaomi Focus autorizzato · layout a due zone":access==2?"\nXiaomi Focus non autorizzato · timer standard":access==3?"\nXiaomi Focus non disponibile · timer standard":"";
+  return access==1?"\nXiaomi Focus autorizzato · protocollo "+(protocol>0?String.valueOf(protocol):"non indicato"):access==2?"\nXiaomi Focus non autorizzato · timer standard":access==3?"\nXiaomi Focus non disponibile · timer standard":"";
  }
  static synchronized void check(Context c){
   if(Looper.myLooper()==Looper.getMainLooper())return;
   try{
+   try{protocol=android.provider.Settings.System.getInt(c.getContentResolver(),"notification_focus_protocol",0);}catch(Exception unavailable){protocol=0;}
    Bundle args=new Bundle();args.putString("package",c.getPackageName());
    Bundle result=c.getContentResolver().call(Uri.parse("content://miui.statusbar.notification.public"),"canShowFocus",null,args);
    access=result==null||!result.containsKey("canShowFocus")?3:result.getBoolean("canShowFocus")?1:2;
@@ -29,8 +31,8 @@ final class Xiaomi {
    if(split<1)return;
    String label=title.substring(0,split),digits=title.substring(split+1);
    String color=urgent?(Plan.bright(left,android.animation.ValueAnimator.areAnimatorsEnabled())?"#FF515B":"#CD2737"):"#FFFFFF";
-   JSONObject a=new JSONObject().put("title",label).put("useHighLight",urgent);
-   JSONObject b=new JSONObject().put("title",digits).put("useHighLight",urgent);
+   JSONObject a=new JSONObject().put("title",label).put("useHighLight",urgent).put("showHighlightColor",urgent).put("narrowFont",true);
+   JSONObject b=new JSONObject().put("title",digits).put("useHighLight",urgent).put("showHighlightColor",urgent).put("narrowFont",true);
    JSONObject big=new JSONObject().put("imageTextInfoLeft",new JSONObject().put("type",1).put("textInfo",a)).put("textInfo",b);
    String key="miui.focus.pic_timer";
    JSONObject small=new JSONObject().put("picInfo",new JSONObject().put("type",1).put("pic",key));
@@ -44,6 +46,7 @@ final class Xiaomi {
    Bundle pics=new Bundle();pics.putParcelable(key,Icon.createWithResource(c,R.drawable.jarvis));
    note.extras.putBundle("miui.focus.pics",pics);
    note.extras.putString("miui.focus.param",data);
+   if(allowed()&&Sync.cfg(c).getBoolean("focusOnly",false))note.extras.remove("android.requestPromotedOngoing");
   }catch(Exception ignored){/* retain the standard Live Update */}
  }
 }

@@ -244,6 +244,13 @@ public class Home extends Activity {
    Timer.worker.execute(()->Xiaomi.check(getApplicationContext()));
    liveStatus=text(l,Timer.status(this)+Xiaomi.status(),14,MINT,false);
    chip(l,Timer.prefs(this).getBoolean("started",false)?"Ripristina HyperIsland":"Prova HyperIsland · 60 s",false,()->{Timer.preview(this);msg("Controlla la barra di stato nella Home del telefono");});
+   boolean only=routing.getBoolean("focusOnly",false);
+   chip(l,only?"Solo Xiaomi Focus · attivo":"Prova solo Xiaomi Focus",only,()->{
+    if(!only&&!Xiaomi.allowed()){msg("Serve Xiaomi Focus autorizzato con protocollo 3 o superiore.");return;}
+    Sync.cfg(this).edit().putBoolean("focusOnly",!only).apply();
+    Timer.mode(this,false);go(3);
+   });
+   text(l,"Se il timer sparisce, disattiva Solo Xiaomi Focus per ripristinare Live Updates. Usa il pulsante di prova da 60 secondi.",14,GRAY,false);
    chip(l,"Autorizzazioni Live Updates",false,this::liveSettings);
   }
   button("Notifiche di Jarvis",()->startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName())));

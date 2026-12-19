@@ -15,7 +15,7 @@ public class Timer extends BroadcastReceiver {
  static boolean exact(Context c){return Build.VERSION.SDK_INT<31||c.getSystemService(AlarmManager.class).canScheduleExactAlarms();}
  public void onReceive(Context c,Intent i){
   String key=i.getAction();
-  if("endPreview".equals(key)){c.getSystemService(NotificationManager.class).cancel(11);return;}
+  if("endPreview".equals(key)){previewId++;c.getSystemService(NotificationManager.class).cancel(11);return;}
   PendingResult pending=goAsync();
   new Thread(()->{
    try{
@@ -106,7 +106,7 @@ public class Timer extends BroadcastReceiver {
   worker.execute(()->{synchronized(Sync.class){
    cancelIsland(app);
    NotificationManager n=app.getSystemService(NotificationManager.class);
-   n.cancel(11);n.cancel(10);show(app);
+   previewId++;n.cancel(11);n.cancel(10);show(app);
   }});
  }
  static String status(Context c){
@@ -124,19 +124,35 @@ public class Timer extends BroadcastReceiver {
   }catch(ReflectiveOperationException ignored){}
   return prefs(c).getBoolean("started",false)?"Timer in corso":"In attesa dell’inizio della preparazione";
  }
+ static volatile long previewId;
  static void preview(Context c){
   NotificationManager n=c.getSystemService(NotificationManager.class);
   if(!n.areNotificationsEnabled()){android.widget.Toast.makeText(c,status(c),1).show();return;}
   for(android.service.notification.StatusBarNotification item:n.getActiveNotifications())if(item.getId()==12){android.widget.Toast.makeText(c,status(c),1).show();return;}
   if(prefs(c).getBoolean("started",false)){mode(c,false);return;}
   n.createNotificationChannel(new NotificationChannel("trip","Preparazione e viaggio",NotificationManager.IMPORTANCE_HIGH));
+  long id=++previewId,end=System.currentTimeMillis()+60000;
+  Context app=c.getApplicationContext();
+  worker.execute(()->{Xiaomi.check(app);previewFrame(app,id,end);});
+ }
+ static void previewFrame(Context c,long id,long end){
+  synchronized(Sync.class){
+  long left=end-System.currentTimeMillis();
+  if(id!=previewId||left<=0||prefs(c).getBoolean("started",false))return;
+  NotificationManager n=c.getSystemService(NotificationManager.class);
+  if(!n.areNotificationsEnabled())return;
+  String title=Plan.island(2,left);
   Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-   .setContentTitle("Prova HyperIsland").setContentText("Timer di 60 secondi").setOngoing(true)
-   .setWhen(System.currentTimeMillis()+60000).setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
-   .setTimeoutAfter(60000).setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
+   .setOnlyAlertOnce(true).setContentTitle(title).setContentText("Timer di 60 secondi").setOngoing(true)
+   .setWhen(end).setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
+   .setTimeoutAfter(left).setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
    .addAction(0,"Termina prova",action(c,"endPreview"));
   Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);
-  n.notify(11,b.build());
+  Notification note=b.build();
+  Xiaomi.apply(c,note,title,"Prova di 60 secondi",2,left,true);
+  n.notify(11,note);
+  ui.postDelayed(()->worker.execute(()->previewFrame(c,id,end)),Plan.nextUpdate(left,true));
+  }
  }
  static void show(Context c){
   SharedPreferences p=prefs(c);
@@ -202,7 +218,7 @@ public class Timer extends BroadcastReceiver {
     .setCustomHeadsUpContentView(layout(c,R.layout.popup,p,plan,phase,target,now))
     .setCustomBigContentView(layout(c,R.layout.countdown,p,plan,phase,target,now));
   }else if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
-  if(!refresh)nm.cancel(11);
+  if(!refresh){previewId++;nm.cancel(11);}
   Notification note=b.build();
   if(!large&&interactive)Xiaomi.apply(c,note,title,detail,phase,target-now,red);
   nm.notify(lead?12:10,note);
