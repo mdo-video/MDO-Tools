@@ -14,7 +14,11 @@ class Test {
   if(!Plan.island(3,2735000).equals("Arrivo tra 45:35")||!Plan.island(1,3844000).equals("Preparati in 1:04:04")||!Plan.island(2,899999).equals("Parti tra 15:00")||!Plan.island(1,-5000).equals("Ritardo +00:05"))throw new AssertionError();
   if(!Plan.usableFix(600000,500)||Plan.usableFix(600001,1)||Plan.usableFix(0,501)||Plan.usableFix(-1,20)||Plan.usableFix(10,Float.NaN))throw new AssertionError();
   if(Plan.nextUpdate(1453000,false)!=13020||Plan.nextUpdate(1453000,true)!=1020||Plan.nextUpdate(900000,false)!=60020||Plan.nextUpdate(-1000,false)!=59020)throw new AssertionError();
-  if(!Plan.ambient(-1,1453000,"16:43").equals("Inizio 25 min · 16:43")||!Plan.ambient(3,900000,"18:00").equals("Arrivo 15 min · 18:00")||!Plan.ambient(2,-61000,"17:23").contains("+1 min"))throw new AssertionError();
+  for(int m=30;m>=1;m--){
+   String expected="Preparati in "+m+(m==1?" minuto":" minuti");
+   if(!Plan.ambient(0,m*Plan.MIN).equals(expected)||!Plan.ambient(1,(m-1)*Plan.MIN+1).equals(expected))throw new AssertionError();
+  }
+  if(!Plan.ambient(-1,1453000).equals("Inizia tra 25 minuti")||!Plan.ambient(3,900000).equals("Arrivo tra 15 minuti")||!Plan.ambient(2,60000).equals("Parti tra 1 minuto")||!Plan.ambient(2,-61000).equals("Ritardo di 1 minuto")||!Plan.ambient(1,0).equals("Parti ora"))throw new AssertionError();
   Plan p=new Plan(t,60,40);
   if(p.lead(p.wake-1800001)||!p.lead(p.wake-1800000)||!p.lead(p.wake-1)||p.lead(p.wake)||p.target(-1)!=p.wake||!Plan.island(-1,1453000).equals("Inizia tra 24:13"))throw new AssertionError();
   if(p.wake!=t-100*60000L||p.target(1)!=t-3600000||p.target(2)!=p.leave||p.target(3)!=t)throw new AssertionError();

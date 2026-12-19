@@ -181,7 +181,7 @@ public class Timer extends BroadcastReceiver {
   boolean red=!lead&&Plan.red(target-now);
   boolean large=!lead&&Sync.cfg(c).getBoolean("large",false);
   boolean interactive=c.getSystemService(PowerManager.class).isInteractive();
-  String title=large?Plan.caption(phase,target-now):interactive?Plan.island(phase,target-now):Plan.ambient(phase,target-now,time(target));
+  String title=large?Plan.caption(phase,target-now):interactive?Plan.island(phase,target-now):Plan.ambient(phase,target-now);
   String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,lead?"lead":"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
    .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)

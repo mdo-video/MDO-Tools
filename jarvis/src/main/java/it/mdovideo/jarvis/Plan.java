@@ -35,11 +35,12 @@ class Plan {
   long remainder=Math.floorMod(left,period);
   return (remainder==0?period:remainder)+20;
  }
- static String ambient(int phase,long left,String deadline){
-  String label=phase<0?"Inizio":phase==3?"Arrivo":phase==2?"Partenza":"Preparati";
-  String amount=left>0?(left+MIN-1)/MIN+" min":left==0?"ora":"+"+(-left/MIN)+" min";
-  if(left<0&&left>-MIN)amount="ritardo <1 min";
-  return label+" "+amount+" · "+deadline;
+ static String ambient(int phase,long left){
+  if(left==0)return phase<0?"Inizia ora":phase==3?"Arrivo ora":"Parti ora";
+  if(left<0&&left>-MIN)return "Ritardo <1 minuto";
+  long minutes=left<0?-left/MIN:(left+MIN-1)/MIN;
+  String label=left<0?"Ritardo di":phase<0?"Inizia tra":caption(phase,left);
+  return label+" "+minutes+(minutes==1?" minuto":" minuti");
  }
  static String island(int phase,long left){
   long secs=left>0?(left+999)/1000:Math.abs(left)/1000;
