@@ -64,7 +64,7 @@ public class Home extends Activity {
   revision++;request++;if(pulse!=null){pulse.cancel();pulse=null;}clock=null;
   root.removeAllViews();LinearLayout bar=panel(true);root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
   ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.jarvis);bar.addView(logo,dp(42),dp(42));
-  text(bar,"  Jarvis",25,WHITE,true).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+  text(bar,"  InTempo",25,WHITE,true).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
   TextView settings=text(bar," ⚙ ",26,MINT,false);settings.setContentDescription("Impostazioni");settings.setOnClickListener(v->go(3));
   scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));box=panel(false);box.setGravity(Gravity.TOP);scroll.addView(box);
   if(tab==0)home();else if(tab==1)agenda();else if(tab==2)trip();else options();
@@ -79,7 +79,7 @@ public class Home extends Activity {
   if(!p.contains("end")){
    LinearLayout l=card();text(l,Sync.enabled(this)?"Agenda attiva":"Pianifica la giornata",25,WHITE,true);
    text(l,Sync.enabled(this)?"Nessun evento incluso nei prossimi 90 giorni. Controlla il calendario selezionato.":"Scegli il calendario e imposta la partenza abituale per attivare i prossimi appuntamenti.",16,GRAY,false);
-   chip(l,Sync.enabled(this)?"Apri agenda":"Configura Jarvis",true,()->go(Sync.enabled(this)?1:3));
+   chip(l,Sync.enabled(this)?"Apri agenda":"Configura InTempo",true,()->go(Sync.enabled(this)?1:3));
    button("Prova il timer · ultimi 15 minuti",this::demo);return;
   }
   long at=p.getLong("end",0);int minutes=p.getInt("travel",0),phase=p.getInt("phase",0);
@@ -131,7 +131,7 @@ public class Home extends Activity {
  }
  void demo(){
   if(Timer.prefs(this).contains("end")){msg("C'è già un appuntamento attivo");return;}
-  long now=System.currentTimeMillis();Timer.prefs(this).edit().putLong("id",now).putLong("end",now+29*Plan.MIN).putInt("travel",15).putString("title","Prova Jarvis").apply();Timer.show(this);go(0);
+  long now=System.currentTimeMillis();Timer.prefs(this).edit().putLong("id",now).putLong("end",now+29*Plan.MIN).putInt("travel",15).putString("title","Prova InTempo").apply();Timer.show(this);go(0);
  }
  void agenda(){
   label("Agenda",28);
@@ -252,7 +252,7 @@ public class Home extends Activity {
    text(l,"Se il timer sparisce, disattiva Solo Xiaomi Focus per ripristinare Live Updates. Usa il pulsante di prova da 60 secondi.",14,GRAY,false);
    chip(l,"Autorizzazioni Live Updates",false,this::liveSettings);
   }
-  button("Notifiche di Jarvis",()->startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName())));
+  button("Notifiche di InTempo",()->startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName())));
   button("Prova il timer · ultimi 15 minuti",this::demo);
  }
  void trip(){
@@ -304,7 +304,7 @@ public class Home extends Activity {
  }
  void enableGps(){
   new AlertDialog.Builder(this).setTitle("Partenza dalla posizione attuale")
-   .setMessage("Jarvis usa una posizione puntuale per stimare il viaggio e invia le coordinate a OSRM di FOSSGIS, che registra le richieste. Se il GPS manca, usa la partenza salvata. Puoi consentire separatamente la posizione in background.")
+   .setMessage("InTempo usa una posizione puntuale per stimare il viaggio e invia le coordinate a OSRM di FOSSGIS, che registra le richieste. Se il GPS manca, usa la partenza salvata. Puoi consentire separatamente la posizione in background.")
    .setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,i)->{
     if(!Origin.allowed(this))requestPermissions(new String[]{Origin.fine,Origin.coarse},71);
     else{routing.edit().putBoolean("gps",true).putBoolean("online",true).apply();runSync();render();}

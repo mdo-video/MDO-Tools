@@ -109,7 +109,7 @@ public class Timer extends BroadcastReceiver {
  }
  static String status(Context c){
   NotificationManager n=c.getSystemService(NotificationManager.class);
-  if(!n.areNotificationsEnabled())return "Notifiche di Jarvis disattivate";
+  if(!n.areNotificationsEnabled())return "Notifiche di InTempo disattivate";
   NotificationChannel channel=n.getNotificationChannel("trip");
   if(channel!=null&&channel.getImportance()==NotificationManager.IMPORTANCE_NONE)return "Canale Preparazione e viaggio disattivato";
   if(Build.VERSION.SDK_INT<36)return "Live Updates richiede Android 16 o successivo";
