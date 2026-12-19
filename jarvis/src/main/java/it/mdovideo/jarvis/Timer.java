@@ -182,9 +182,19 @@ public class Timer extends BroadcastReceiver {
   boolean large=!lead&&Sync.cfg(c).getBoolean("large",false);
   boolean interactive=c.getSystemService(PowerManager.class).isInteractive();
   String title=large?Plan.caption(phase,target-now):interactive?Plan.island(phase,target-now):Plan.ambient(phase,target-now);
+  CharSequence heading=title;
+  int accent=red?0xffff515b:0xff83e8c1;
+  if(red&&!large&&interactive){
+   boolean bright=Plan.bright(target-now,android.animation.ValueAnimator.areAnimatorsEnabled());
+   accent=bright?0xffff515b:0xffc33340;
+   // Keep the countdown readable if System UI overrides the text color.
+   android.text.SpannableString pulse=new android.text.SpannableString(title+(bright?" 🔴":""));
+   pulse.setSpan(new android.text.style.ForegroundColorSpan(accent),0,pulse.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+   heading=pulse;
+  }
   String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,lead?"lead":"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-   .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+   .setColor(accent).setContentTitle(heading).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
    .setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!late)
    .setOnlyAlertOnce(refresh||started&&!late);

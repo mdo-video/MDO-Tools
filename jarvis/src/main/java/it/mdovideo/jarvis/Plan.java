@@ -28,6 +28,9 @@ class Plan {
   return filter&&gaia(title)?"G":"M";
  }
  static boolean gaia(String s){return s.matches("(?s).*\\b(?:[01]?\\d|2[0-3])[:.][0-5]\\d\\b.*");}
+ static boolean bright(long left,boolean animate){
+  return !animate||Math.floorMod(left-1,2000L)<1000L;
+ }
  static boolean red(long left){return left<=15*MIN;}
  static String caption(int phase,long left){return left<=0?"In ritardo di":phase==3?"Arrivo tra":phase==2?"Parti tra":"Preparati in";}
  static long nextUpdate(long left,boolean interactive){
