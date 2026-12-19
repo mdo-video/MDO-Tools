@@ -24,14 +24,14 @@ public class Sync extends JobService {
    .addTriggerContentUri(new JobInfo.TriggerContentUri(CalendarContract.CONTENT_URI,1)).setTriggerContentUpdateDelay(3000).setTriggerContentMaxDelay(15000).build());
  }
  public boolean onStartJob(JobParameters params){
-  pool.execute(()->{try{Creators.refresh(this,params.getJobId()==42);sync(this);routes(this,true);}finally{jobFinished(params,false);if(params.getJobId()==42)watch(this);}});return true;
+  pool.execute(()->{try{sync(this);routes(this,true);}finally{jobFinished(params,false);if(params.getJobId()==42)watch(this);}});return true;
  }
  public boolean onStopJob(JobParameters params){return true;}
  static volatile long generation;
  static volatile String fix="";
  static boolean goodOrigin(){return !fix.isEmpty()&&Origin.good(Origin.last);}
  static class Event{
-  String author="",key,title,place,cal;long at,until;boolean excluded,done,include;
+  String author="",rule="",reason="",key,title,place,cal;long at,until;boolean excluded,done,include;
   int duration(Context c){SharedPreferences s=cfg(c);return s.getInt("manual"+key,s.getInt(cache(c),-1));}
   boolean gps(Context c){return Origin.active(c)&&goodOrigin()&&!cfg(c).contains("manual"+key);}
   String source(Context c){return cfg(c).contains("manual"+key)?"Manuale":gps(c)?"GPS":"Indirizzo salvato";}
@@ -40,15 +40,27 @@ public class Sync extends JobService {
  }
  static List<Event> read(Context c){
   List<Event> list=new ArrayList<>();SharedPreferences s=cfg(c);long now=System.currentTimeMillis();
-  try(Cursor r=Instances.query(c.getContentResolver(),new String[]{Instances.TITLE,Instances.EVENT_LOCATION,Instances.BEGIN,Instances.END,Instances.ALL_DAY,Instances.CALENDAR_DISPLAY_NAME,Instances.EVENT_ID,Instances.STATUS,Instances.SELF_ATTENDEE_STATUS,Instances.VISIBLE},now,now+90L*86400000)){
+  try(Cursor r=Instances.query(c.getContentResolver(),new String[]{Instances.TITLE,Instances.EVENT_LOCATION,Instances.BEGIN,Instances.END,Instances.ALL_DAY,Instances.CALENDAR_DISPLAY_NAME,Instances.EVENT_ID,Instances.STATUS,Instances.SELF_ATTENDEE_STATUS,Instances.VISIBLE,Instances.CALENDAR_ID},now,now+90L*86400000)){
    if(r==null)throw new IllegalStateException();
    while(r.moveToNext()){
     if(r.getLong(2)<=now||r.getInt(4)!=0||r.getInt(7)==2||r.getInt(8)==2||r.getInt(9)==0)continue;
     Event e=new Event();e.title=r.isNull(0)?"Evento":r.getString(0);e.place=r.isNull(1)?"":r.getString(1).trim();
     e.at=r.getLong(2);e.until=r.getLong(3);e.cal=r.getString(5);e.key=r.getLong(6)+"@"+e.at;
-    if("GM Calendar".equalsIgnoreCase(e.cal))e.author=Creators.who(c,e.at,e.title);
-    e.excluded=Plan.excluded(e.title,e.author)||s.getBoolean("gm",true)&&!"GM Calendar".equalsIgnoreCase(e.cal);
-    e.done=s.getBoolean("done"+e.key,false);e.include=s.getBoolean("include"+e.key,false);
+    boolean gm="GM Calendar".equalsIgnoreCase(e.cal);
+    String prior=gm?Creators.who(c,e.at,e.title):"";
+    e.rule=r.isNull(0)?"":Plan.rule(r.getLong(10),e.title);
+    String saved=e.rule.isEmpty()?"":s.getString(e.rule,"");
+    String single=s.getString("single:"+e.key,"");
+    e.done=s.getBoolean("done"+e.key,false);
+    boolean explicit=s.getBoolean("include"+e.key,false);
+    if(single.isEmpty()&&explicit)single="M";
+    boolean filter=s.getBoolean("timeFilter",true);
+    e.author=Plan.decide(single,saved,prior,filter,e.title);
+    e.reason=!single.isEmpty()?"Scelta singola":!saved.isEmpty()?"Regola salvata":!prior.isEmpty()?"Dati precedenti":filter&&Plan.gaia(e.title)?"Orario nel titolo":"Predefinito";
+    boolean outside=s.getBoolean("gm",true)&&!gm;
+    e.excluded=Plan.excluded(e.title,e.author)||outside;
+    e.include=!single.isEmpty()&&!Plan.excluded(e.title,single);
+    if(outside&&!e.include)e.reason="Altro calendario";
     list.add(e);
    }
   }

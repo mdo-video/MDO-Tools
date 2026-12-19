@@ -8,7 +8,9 @@ class Test {
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();
-  if(!Plan.author("Me@example.org","me@example.org","other@example.org").equals("M")||!Plan.author("","a","b").isEmpty()||!Plan.author("other@example.org","a","other@example.org").equals("G"))throw new AssertionError();
+  if(!Plan.rule(1,"18.10 Psico").equals(Plan.rule(1," PSICO - 9:15 "))||Plan.rule(1,"Dentista").equals(Plan.rule(2,"Dentista"))||!Plan.rule(2,"10:30").isEmpty())throw new AssertionError();
+  if(!Plan.decide("M","G","",true,"10:00").equals("M")||!Plan.decide("","G","M",false,"Cena").equals("G")||!Plan.decide("","","",false,"10:00").equals("M"))throw new AssertionError();
+  if(Plan.excluded("10:00","B")||!Plan.excluded("Evento","X")||!Plan.decide("","","",true,"18.10 psico").equals("G"))throw new AssertionError();
   if(!Plan.island(3,2735000).equals("Arrivo tra 45:35")||!Plan.island(1,3844000).equals("Preparati in 1:04:04")||!Plan.island(2,899999).equals("Parti tra 15:00")||!Plan.island(1,-5000).equals("Ritardo +00:05"))throw new AssertionError();
   if(!Plan.usableFix(600000,500)||Plan.usableFix(600001,1)||Plan.usableFix(0,501)||Plan.usableFix(-1,20)||Plan.usableFix(10,Float.NaN))throw new AssertionError();
   Plan p=new Plan(t,60,40);

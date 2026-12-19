@@ -11,10 +11,19 @@ class Plan {
  }
  static boolean usableFix(long age,float accuracy){return age>=0&&age<=10*MIN&&accuracy>0&&accuracy<=500;}
  static String ref(long at,String title){return Long.toString(at/60000,36)+"."+Integer.toUnsignedString(title.trim().hashCode(),36);}
- static boolean excluded(String title,String author){return "G".equals(author)||!"M".equals(author)&&gaia(title);}
- static String author(String email,String me,String other){
-  if(email==null||email.trim().isEmpty())return "";
-  return email.trim().equalsIgnoreCase(me)?"M":email.trim().equalsIgnoreCase(other)?"G":"";
+ static boolean excluded(String title,String author){return "G".equals(author)||"X".equals(author)||author.isEmpty()&&gaia(title);}
+ static String normalized(String title){
+  return title.toLowerCase(java.util.Locale.ITALY).replaceAll("\\b(?:[01]?\\d|2[0-3])[:.][0-5]\\d\\b"," ").replaceAll("[\\s\\p{Z}]+"," ").replaceAll("^[ :·–—-]+|[ :·–—-]+$","");
+ }
+ static String rule(long calendar,String title){
+  String t=normalized(title);
+  return t.isEmpty()?"":"rule:"+calendar+":"+t;
+ }
+ static String decide(String single,String saved,String previous,boolean filter,String title){
+  if(!single.isEmpty())return single;
+  if(!saved.isEmpty())return saved;
+  if(!previous.isEmpty())return previous;
+  return filter&&gaia(title)?"G":"M";
  }
  static boolean gaia(String s){return s.matches("(?s).*\\b(?:[01]?\\d|2[0-3])[:.][0-5]\\d\\b.*");}
  static boolean red(long left){return left<=15*MIN;}
