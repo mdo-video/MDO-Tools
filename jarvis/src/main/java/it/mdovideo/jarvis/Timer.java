@@ -147,7 +147,7 @@ public class Timer extends BroadcastReceiver {
    .addAction(0,"Termina prova",action(c,"endPreview"));
   Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);
   Notification note=b.build();
-  Xiaomi.apply(c,note,title,"Prova InTempo",2,left,true);
+  Xiaomi.apply(c,note,title,time(end),2,left,true);
   n.notify(11,note);
   ui.postDelayed(()->worker.execute(()->previewFrame(c,id,end)),Plan.frameDelay(left,Xiaomi.allowed()&&android.animation.ValueAnimator.areAnimatorsEnabled()));
   }
@@ -225,8 +225,7 @@ public class Timer extends BroadcastReceiver {
   if(!refresh){previewId++;nm.cancel(11);}
   Notification note=b.build();
   if(!large&&interactive){
-   String schedule=lead?"Inizio "+time(plan.wake):phase==3?"Arrivo "+time(plan.arrival):time(plan.leave)+" → "+time(plan.arrival);
-   if(p.getBoolean("fallback",false)&&phase<3)schedule+=" · Stima";
+   String schedule=lead?"Inizio "+time(plan.wake):time(target);
    Xiaomi.apply(c,note,title,schedule,phase,target-now,red);
   }
   nm.notify(lead?12:10,note);
