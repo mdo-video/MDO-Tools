@@ -92,7 +92,7 @@ public class Sync extends JobService {
   SharedPreferences.Editor edit=p.edit().putString("source",fallback?"Da verificare":e.source(c)).putInt("meters",fallback||s.contains("manual"+e.key)?0:s.getInt("meters"+e.cache(c),0)).putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
     .putInt("prep",s.getInt("prep"+e.key,0)).putInt("travel",t).putBoolean("fallback",fallback);
   if(!same)edit.putLong("id",now);
-  if(same&&unresolved(p)&&!fallback&&now<e.at-t*Plan.MIN)edit.putInt("phase",0);
+  if(same&&unresolved(p)&&!fallback&&now<new Plan(e.at,t,0).leave)edit.putInt("phase",0);
   edit.apply();Timer.show(c);
  }
  static boolean unresolved(SharedPreferences p){

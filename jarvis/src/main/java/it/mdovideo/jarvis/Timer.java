@@ -162,7 +162,7 @@ public class Timer extends BroadcastReceiver {
   boolean departing=plan.departing(phase,now);
   if(departing){
    phase=3;p.edit().putInt("phase",3).apply();
-   if(now<plan.arrival)Depart.auto(p.getLong("id",0));
+   if(now<plan.appointment)Depart.auto(p.getLong("id",0));
   }
   AlarmManager am=c.getSystemService(AlarmManager.class);
   PendingIntent tick=action(c,"tick");
@@ -175,6 +175,7 @@ public class Timer extends BroadcastReceiver {
   long next=waiting?plan.wake:phase<3&&now<plan.leave?plan.leave:plan.arrival;
   boolean nativeMode=!Sync.cfg(c).getBoolean("large",false);
   if(waiting&&nativeMode&&now<plan.leadStart())next=plan.leadStart();
+  if(phase==3&&now>=plan.arrival)next=plan.appointment;
   if(!waiting&&plan.target(phase)-now>15*Plan.MIN)next=Math.min(next,plan.target(phase)-15*Plan.MIN);
   if(next>now)try{
    if(exact(c))am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,tick);
@@ -193,6 +194,8 @@ public class Timer extends BroadcastReceiver {
  static void display(Context c,SharedPreferences p,Plan plan,int phase,long now,boolean started,boolean refresh){
   NotificationManager nm=c.getSystemService(NotificationManager.class);
   if(!nm.areNotificationsEnabled()){cancelIsland(c);return;}
+  int actionPhase=phase;
+  phase=plan.displayPhase(phase,now);
   boolean lead=phase<0;
   if(lead&&!refresh){
    NotificationChannel ch=new NotificationChannel("lead","Attesa preparazione",NotificationManager.IMPORTANCE_DEFAULT);
@@ -205,7 +208,7 @@ public class Timer extends BroadcastReceiver {
   boolean large=!lead&&Sync.cfg(c).getBoolean("large",false);
   boolean interactive=c.getSystemService(PowerManager.class).isInteractive();
   String title=large?Plan.caption(phase,target-now):interactive?Plan.island(phase,target-now):Plan.ambient(phase,target-now);
-  String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase==3?"Appuntamento "+time(plan.arrival):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
+  String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase>=3?"Appuntamento "+time(plan.appointment):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,lead?"lead":"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
    .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
@@ -214,7 +217,7 @@ public class Timer extends BroadcastReceiver {
   if(lead)b.setTimeoutAfter(target-now).setOnlyAlertOnce(true);
   else {
    long id=p.getLong("id",0);
-   b.addAction(0,"Stop",action(c,"next"+phase+"-"+id+"-3"));
+   b.addAction(0,"Stop",action(c,"next"+actionPhase+"-"+id+"-3"));
    if(phase==3&&!p.getString("place","").isEmpty()){
     b.setContentIntent(PendingIntent.getActivity(c,2,new Intent(c,Depart.class).setAction("maps-"+id),PendingIntent.FLAG_IMMUTABLE));
     b.setContentText("Tocca per aprire Maps · "+detail);
@@ -239,10 +242,10 @@ public class Timer extends BroadcastReceiver {
  static android.widget.RemoteViews layout(Context c,int resource,SharedPreferences p,Plan plan,int phase,long target,long now){
   android.widget.RemoteViews rv=new android.widget.RemoteViews(c.getPackageName(),resource);
   boolean red=Plan.red(target-now),blink=red&&android.animation.ValueAnimator.areAnimatorsEnabled();
-  boolean trip=phase==3;
+  boolean trip=phase>=3;
   String caption=Plan.caption(phase,target-now);
-  String times=trip?"Entro "+time(plan.arrival):"Parti "+time(plan.leave);
-  if(resource!=R.layout.compact)times=trip?"Entro le "+time(plan.arrival):times+"\nArrivo "+time(plan.arrival);
+  String times=trip?"Entro "+time(target):"Parti "+time(plan.leave);
+  if(resource!=R.layout.compact)times=trip?"Entro le "+time(target):times+"\nArrivo "+time(plan.arrival);
   if(resource==R.layout.countdown)rv.setTextViewText(R.id.event_name,p.getString("title",""));
   rv.setTextViewText(R.id.info,caption);
   rv.setTextViewText(R.id.times,times);

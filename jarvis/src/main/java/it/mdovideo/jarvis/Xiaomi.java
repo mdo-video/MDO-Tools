@@ -37,7 +37,7 @@ final class Xiaomi {
    String key="miui.focus.pic_timer";
    JSONObject small=new JSONObject().put("picInfo",new JSONObject().put("type",1).put("pic",key));
    JSONObject island=new JSONObject().put("islandProperty",1).put("highlightColor",color).put("bigIslandArea",big).put("smallIslandArea",small);
-   String schedule=phase<0?detail:phase==3?"Arrivo "+arrival:"Partenza "+detail;
+   String schedule=phase<0?detail:phase>=3?"Arrivo "+arrival:"Partenza "+detail;
    JSONObject params=new JSONObject().put("protocol",1).put("business","timer").put("updatable",true)
     .put("islandFirstFloat",false).put("enableFloat",false).put("ticker",title).put("tickerPic",key)
     .put("aodTitle",Plan.ambient(phase,left)).put("aodPic",key).put("param_island",island)
@@ -46,7 +46,7 @@ final class Xiaomi {
    if(allowed()&&phase>=0&&note.actions!=null&&note.actions.length>0&&note.actions[0].actionIntent!=null){
     String stopKey="miui.focus.action_stop";
     String tint=urgent?"#FF515B":"#87F1C0";
-    String stage=left<0?"In ritardo":phase==3?"In viaggio":phase==2?"Partenza":"Preparazione";
+    String stage=left<0?"In ritardo":phase==4?"Parcheggio":phase==3?"In viaggio":phase==2?"Partenza":"Preparazione";
     JSONObject clock=new JSONObject().put("type",1).put("title",digits)
       .put("subContent",stage).put("colorTitle",tint).put("colorTitleDark",tint);
     JSONObject stop=new JSONObject().put("type",2).put("actionTitle","Stop").put("action",stopKey);

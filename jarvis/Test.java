@@ -27,21 +27,26 @@ class Test {
       !Plan.islandColor(false,ms,true).equals("#FFFFFF"))throw new AssertionError();
   }
   long event=LocalDate.of(2026,12,20).atTime(4,30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-  long now=event-136*Plan.MIN-10000;
+  long now=event-151*Plan.MIN-10000;
   Plan before=new Plan(event,60,0),after=new Plan(event,32,0);
   if(before.waiting(0,now)||!after.waiting(0,now)||after.wake-now!=850000L||after.leave-after.wake!=90*Plan.MIN||
     after.waiting(0,after.wake)||!after.waiting(0,after.wake-1)||!Plan.island(-1,after.wake-now).equals("Inizia tra 14:10"))throw new AssertionError();
   if(new Plan(event,30,0).wake-now!=970000L)throw new AssertionError();
+  long six=LocalDate.of(2026,12,20).atTime(18,0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+  Plan trip=new Plan(six,30,0);
+  if(trip.appointment!=six||trip.arrival!=six-15*Plan.MIN||trip.leave!=six-45*Plan.MIN||trip.wake!=six-75*Plan.MIN||
+    trip.displayPhase(3,trip.arrival-1)!=3||trip.displayPhase(3,trip.arrival)!=4||trip.target(4)!=six||
+    new Plan(six,0,0).arrival!=six||new Plan(six,60,0).wake!=six-105*Plan.MIN)throw new AssertionError();
   Plan p=new Plan(t,60,40);
   if(p.lead(p.wake-1800001)||!p.lead(p.wake-1800000)||!p.lead(p.wake-1)||p.lead(p.wake)||p.target(-1)!=p.wake||!Plan.island(-1,1453000).equals("Inizia tra 24:13"))throw new AssertionError();
   if(p.departing(0,p.leave-1)||!p.departing(0,p.leave)||p.departing(3,p.arrival+1))throw new AssertionError();
   if(!Plan.keepEstimate(false,37,60,true)||!Plan.keepEstimate(true,37,42,false)||!Plan.keepEstimate(true,37,15,false)||Plan.keepEstimate(true,37,43,false)||Plan.keepEstimate(false,37,35,false))throw new AssertionError();
-  if(p.wake!=t-100*60000L||p.target(1)!=t-3600000||p.target(2)!=p.leave||p.target(3)!=t)throw new AssertionError();
+  if(p.wake!=t-115*60000L||p.target(1)!=t-75*Plan.MIN||p.target(2)!=p.leave||p.target(3)!=t-15*Plan.MIN)throw new AssertionError();
   for(int m:new int[]{0,479,480,899,900,1439}){
    long leave=LocalDate.of(2026,12,20).atStartOfDay(ZoneId.systemDefault()).plusMinutes(m).toInstant().toEpochMilli();
-   Plan slot=new Plan(leave+37*Plan.MIN,37,0);
+   Plan slot=new Plan(leave+52*Plan.MIN,37,0);
    if(slot.wake!=leave-(m<480?90:m<900?50:30)*Plan.MIN)throw new AssertionError();
   }
-  if(new Plan(t,120,0).wake!=t-210*60000L)throw new AssertionError();
+  if(new Plan(t,120,0).wake!=t-225*60000L)throw new AssertionError();
  }
 }

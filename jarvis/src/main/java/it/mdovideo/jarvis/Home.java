@@ -97,7 +97,8 @@ public class Home extends Activity {
   String dest=p.getString("place","");if(!dest.isEmpty())text(l,dest,15,GRAY,false);
   if(p.contains("source"))line(l,"Origine",p.getString("source",""));
   if(p.getInt("meters",0)>0)line(l,"Percorso",String.format(java.util.Locale.ITALY,"%.1f km",p.getInt("meters",0)/1000.0));
-  line(l,"Preparazione",Timer.time(plan.wake));line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio",minutes+" min");line(l,"Arrivo",Timer.time(at));
+  line(l,"Preparazione",Timer.time(plan.wake));line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio",minutes+" min");line(l,"Arrivo",Timer.time(plan.arrival));
+  if(minutes>0){line(l,"Parcheggio",Plan.PARKING+" min");line(l,"Appuntamento",Timer.time(at));}
   if(phase<3&&p.getBoolean("fallback",false))text(l,dest.isEmpty()?"Luogo assente · viaggio impostato a 0 min":"Stima non confermata · margine provvisorio "+minutes+" min",15,0xffffbf72,true);
   if(p.getString("source","").equals("Manuale")&&!dest.isEmpty()&&!p.getString("event","").isEmpty()&&phase!=3){
    String key=p.getString("event","");
@@ -129,13 +130,14 @@ public class Home extends Activity {
   Plan plan=new Plan(p.getLong("end",0),p.getInt("travel",0),p.getInt("prep",0));
   if(plan.departing(ph,now)&&p.contains("end"))Timer.worker.execute(()->{synchronized(Sync.class){Timer.show(getApplicationContext());}});
   boolean waiting=plan.waiting(ph,now);
+  ph=plan.displayPhase(ph,now);
   long target=waiting?plan.wake:plan.target(ph),left=target-now;
   stage.setText(waiting?"INIZIA TRA":Plan.caption(ph,left).toUpperCase(java.util.Locale.ITALIAN));
   long sec=(Math.abs(left)+999)/1000;
   clock.setText((left<0?"+":"")+(sec>=3600?sec/3600+":":"")+String.format(java.util.Locale.ITALY,"%02d:%02d",sec/60%60,sec%60));
   boolean urgent=!waiting&&Plan.red(left);int color=urgent?RED:MINT;
   clock.setTextColor(color);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
-  long span=ph==3?plan.arrival-plan.leave:plan.leave-plan.wake;
+  long span=ph==4?plan.appointment-plan.arrival:ph==3?plan.arrival-plan.leave:plan.leave-plan.wake;
   progress.setProgress(waiting?0:(int)Math.max(0,Math.min(1000,left*1000/Math.max(1,span))));
   if(urgent&&pulse==null&&android.animation.ValueAnimator.areAnimatorsEnabled()){
    pulse=android.animation.ObjectAnimator.ofFloat(clock,"alpha",1,.53f,1);pulse.setDuration(1450);pulse.setRepeatCount(-1);pulse.start();
@@ -147,7 +149,7 @@ public class Home extends Activity {
  }
  void demo(){
   if(Timer.prefs(this).contains("end")){msg("C'è già un appuntamento attivo");return;}
-  long now=System.currentTimeMillis();Timer.prefs(this).edit().putLong("id",now).putLong("end",now+29*Plan.MIN).putInt("travel",15).putString("title","Prova InTempo").apply();Timer.show(this);go(0);
+  long now=System.currentTimeMillis();Timer.prefs(this).edit().putLong("id",now).putLong("end",now+(29+Plan.PARKING)*Plan.MIN).putInt("travel",15).putString("title","Prova InTempo").apply();Timer.show(this);go(0);
  }
  void agenda(){
   label("Agenda",28);
@@ -172,7 +174,7 @@ public class Home extends Activity {
       if(e.ok()){
        if(plan.wake<until)text(l,"La preparazione si sovrappone all’impegno precedente",14,0xffffbf72,true);
        until=Math.max(until,e.until);
-       text(l,"Inizio "+Timer.time(plan.wake)+" · Partenza "+Timer.time(plan.leave)+(t<0?" · Da verificare":""),14,WHITE,false);
+       text(l,"Inizio "+Timer.time(plan.wake)+" · Partenza "+Timer.time(plan.leave)+(plan.arrival<plan.appointment?" · Arrivo "+Timer.time(plan.arrival):"")+(t<0?" · Da verificare":""),14,WHITE,false);
       }
       LinearLayout row=panel(true);l.addView(row);
       chip(row,"Dettagli",false,()->{selected=e;go(2);});
