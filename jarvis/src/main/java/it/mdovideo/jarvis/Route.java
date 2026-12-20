@@ -10,17 +10,44 @@ import org.json.*;
 final class Route {
  static long last=-2000;
  static List<Address> resolve(Context c,String query)throws Exception{
-  if(query.matches("[-+0-9.]+, *[-+0-9.]+")){
-   String[] parts=query.split(",");
-   double lat=Double.parseDouble(parts[0]),lon=Double.parseDouble(parts[1]);
-   if(Math.abs(lat)>90||Math.abs(lon)>180)throw new IOException();
-   Address a=new Address(Locale.ITALY);a.setLatitude(lat);a.setLongitude(lon);a.setAddressLine(0,query);
-   return Collections.singletonList(a);
+  String point=Plan.point(query);
+  if(!point.isEmpty()){
+   String[] parts=point.split(",");
+   Address a=new Address(Locale.ITALY);
+   a.setLatitude(Double.parseDouble(parts[0]));a.setLongitude(Double.parseDouble(parts[1]));
+   a.setAddressLine(0,point);return Collections.singletonList(a);
   }
-  List<Address> list=new Geocoder(c,Locale.ITALY).getFromLocationName(query,4);
-  if(list==null||list.isEmpty())throw new IOException();
-  return list;
+  if(query.startsWith("https://")||query.startsWith("geo:")||query.matches("[-+0-9.]+, *[-+0-9.]+"))throw new IOException();
+  Geocoder coder=new Geocoder(c,Locale.ITALY);
+  String cap=Plan.zip(query),town=Plan.town(query);
+  String search=query;
+  if(!town.isEmpty()&&!cap.isEmpty()&&query.indexOf(cap)>0)search=query.substring(query.indexOf(cap));
+  List<Address> list=coder.getFromLocationName(search,8);
+  List<Address> candidates=new ArrayList<>(),exact=new ArrayList<>(),local=new ArrayList<>();
+  if(list!=null)for(Address a:list){
+   if(!a.hasLatitude()||!a.hasLongitude())continue;
+   String line=Plan.folded(a.getAddressLine(0));
+   String postal=a.getPostalCode();
+   if(postal==null||postal.isEmpty())postal=Plan.zip(line);
+   if(!cap.isEmpty()&&!postal.isEmpty()&&!cap.equals(postal))continue;
+   if(Plan.folded(query).endsWith(" italia")&&a.getCountryCode()!=null&&!"IT".equalsIgnoreCase(a.getCountryCode()))continue;
+   candidates.add(a);
+   if(line.equals(Plan.folded(query)))exact.add(a);
+   if(!town.isEmpty()&&cap.equals(postal)&&(town.equals(Plan.town(line))||
+      Plan.folded(a.getThoroughfare()).isEmpty()&&town.equals(Plan.folded(a.getLocality()))))local.add(a);
+  }
+  // Multiple pins for the same municipality are equivalent only for a town-level request.
+  if(!local.isEmpty()&&!cap.isEmpty()){
+   Address first=local.get(0);
+   for(Address a:local)if(town.equals(Plan.folded(a.getFeatureName()))){first=a;break;}
+   return Collections.singletonList(first);
+  }
+  if(!exact.isEmpty())return exact;
+  if(!local.isEmpty())return local;
+  if(candidates.isEmpty())throw new IOException();
+  return candidates;
  }
+ static String pin(Address a){return a.getLatitude()+","+a.getLongitude();}
  static String coords(Address a){return String.format(Locale.US,"%.5f,%.5f",a.getLongitude(),a.getLatitude());}
  static synchronized double[] estimate(Address a,Address b)throws Exception{
   if(SystemClock.elapsedRealtime()-last<1100)Thread.sleep(1100);

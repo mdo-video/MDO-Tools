@@ -1,6 +1,40 @@
 package it.mdovideo.jarvis;
 import java.time.*;
 class Plan {
+ static String folded(String text){
+  return java.text.Normalizer.normalize(text==null?"":text,java.text.Normalizer.Form.NFD)
+   .replaceAll("\\p{M}+","").toLowerCase(java.util.Locale.ITALY)
+   .replaceAll("[^\\p{L}\\p{N}]+"," ").trim();
+ }
+ static String zip(String query){
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\b\\d{5}\\b").matcher(query);
+  return m.find()?m.group():"";
+ }
+ static String town(String query){
+  String t=folded(query).replaceFirst(" (italia|italy)$","");
+  String cap=zip(t);
+  if(!cap.isEmpty()){
+   int i=t.indexOf(cap);
+   String prefix=t.substring(0,i).trim();
+   t=t.substring(i+5).trim().replaceFirst(" [a-z]{2}$","");
+   if(!prefix.isEmpty()&&!prefix.equals(t))return "";
+  }
+  if(t.matches(".*\\d.*")||t.matches("^(via|viale|piazza|strada|corso|vicolo|contrada|largo)\\b.*"))return "";
+  return t;
+ }
+ static String point(String input){
+  String q=input.trim();
+  if(q.startsWith("geo:")&&!q.contains("?q="))q=q.substring(4).split("[?;]",2)[0];
+  else if(q.startsWith("https://")||q.startsWith("geo:")){
+   java.util.regex.Matcher param=java.util.regex.Pattern.compile("[?&](?:destination|query|q)=([^&#]+)").matcher(q);
+   if(!param.find())return "";
+   q=param.group(1).replaceAll("(?i)%2c",",").replace("%20"," ");
+  }
+  if(!q.matches("[+-]?\\d{1,3}(?:\\.\\d+)?\\s*,\\s*[+-]?\\d{1,3}(?:\\.\\d+)?"))return "";
+  String[] pair=q.split(",");
+  double lat=Double.parseDouble(pair[0]),lon=Double.parseDouble(pair[1]);
+  return Math.abs(lat)<=90&&Math.abs(lon)<=180?lat+","+lon:"";
+ }
  static final long MIN=60000L;
  static final int PARKING=15;
  final long appointment,arrival,leave,wake;

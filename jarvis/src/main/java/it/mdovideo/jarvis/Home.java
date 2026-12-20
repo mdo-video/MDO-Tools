@@ -95,6 +95,8 @@ public class Home extends Activity {
   }
   LinearLayout l=card();text(l,p.getString("title",""),22,WHITE,true);text(l,date(at),15,GRAY,false);
   String dest=p.getString("place","");if(!dest.isEmpty())text(l,dest,15,GRAY,false);
+  if(!Plan.zip(dest).isEmpty()&&!Plan.town(dest).isEmpty()&&Plan.point(dest).isEmpty())
+   text(l,"Posizione indicativa · tempo stimato fino alla località",14,GRAY,false);
   if(p.contains("source"))line(l,"Origine",p.getString("source",""));
   if(p.getInt("meters",0)>0)line(l,"Percorso",String.format(java.util.Locale.ITALY,"%.1f km",p.getInt("meters",0)/1000.0));
   line(l,"Preparazione",Timer.time(plan.wake));line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio",minutes+" min");line(l,"Arrivo",Timer.time(plan.arrival));
@@ -116,7 +118,7 @@ public class Home extends Activity {
     chip(l,ambiguous?"Scegli indirizzo":"Calcola percorso ora",true,()->quickRoute(event,dest));
    }
   }
-  if(!dest.isEmpty())chip(l,"Apri in Maps",false,()->maps(dest));
+  if(!dest.isEmpty())chip(l,"Apri in Maps",false,()->maps(p.getString("destination",dest)));
   if(!getSystemService(NotificationManager.class).areNotificationsEnabled())button("Notifiche disattivate · Impostazioni",()->go(3));
   if(!Timer.exact(this))button("Orari approssimativi · Impostazioni",()->go(3));
   if(!Sync.enabled(this))button("Attiva agenda automatica",()->go(3));
@@ -375,7 +377,7 @@ public class Home extends Activity {
     .setMessage("La partenza resta sul dispositivo. Anche in background per gli eventi inclusi, Android cerca gli indirizzi e invia le due coordinate al servizio OSRM di FOSSGIS, che registra le richieste. Puoi disattivare il calcolo cancellando la partenza salvata.")
     .setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,i)->{routing.edit().putString("from",from).putBoolean("online",true).apply();route();runSync();}).show();
   });
-  button("Dimentica partenza",()->{SharedPreferences.Editor editor=routing.edit().remove("from").putBoolean("online",Origin.active(this));for(String k:routing.getAll().keySet())if(k.startsWith("route:")||k.startsWith("retryroute:")||k.startsWith("metersroute:"))editor.remove(k);editor.apply();runSync();origin.setText("");details.setText("Indirizzo rimosso");});
+  button("Dimentica partenza",()->{SharedPreferences.Editor editor=routing.edit().remove("from").putBoolean("online",Origin.active(this));for(String k:routing.getAll().keySet())if(k.startsWith("pin:route:")||k.startsWith("retry2:route:")||k.startsWith("route:")||k.startsWith("retryroute:")||k.startsWith("metersroute:"))editor.remove(k);editor.apply();runSync();origin.setText("");details.setText("Indirizzo rimosso");});
   details=label("",15);details.setTextColor(0xff84e4cf);
   label("OSRM · © OpenStreetMap contributors · https://www.openstreetmap.org/copyright",12).setAutoLinkMask(1);
  }
@@ -388,7 +390,7 @@ public class Home extends Activity {
      if(!current(id))return;
      if(Sync.samePlace(list)){done.accept(list.get(0));return;}
      String[] lines=new String[list.size()];
-     for(int j=0;j<lines.length;j++)lines[j]=list.get(j).getAddressLine(0);
+     for(int j=0;j<lines.length;j++)lines[j]=list.get(j).getAddressLine(0)+"\n"+Route.pin(list.get(j));
      new AlertDialog.Builder(this).setTitle(kind+" · scegli indirizzo").setItems(lines,(d,k)->{if(current(id))done.accept(list.get(k));}).setOnCancelListener(d->fail(id)).show();
     });
    }catch(Exception e){runOnUiThread(()->fail(id));}
@@ -418,9 +420,9 @@ public class Home extends Activity {
         (gps.isEmpty()?!home.equals(routing.getString("from","")):!Origin.active(app)))return;
        if(!gps.isEmpty()&&!gps.equals(Sync.fix)){Sync.fix=gps;Sync.generation=System.currentTimeMillis();}
        String cache=gps.isEmpty()?"route:"+home+"\n"+dest:"live:"+event+"@"+Sync.generation+"@"+dest;
-       routing.edit().remove("manual"+event).remove("ambiguous:"+event).putInt(cache,(int)result[0])
+       routing.edit().remove("manual"+event).remove("ambiguous:"+event).putString("pin:"+cache,Route.pin(b)).putInt(cache,(int)result[0])
         .putInt("meters"+cache,(int)Math.round(result[1]*1000)).apply();
-       plan.edit().putInt("travel",(int)result[0]).putInt("meters",(int)Math.round(result[1]*1000))
+       plan.edit().putString("destination",Route.pin(b)).putInt("travel",(int)result[0]).putInt("meters",(int)Math.round(result[1]*1000))
          .putString("source",gps.isEmpty()?"Indirizzo salvato":"GPS").putBoolean("fallback",false).putInt("phase",0).apply();
        Timer.show(app);
       }

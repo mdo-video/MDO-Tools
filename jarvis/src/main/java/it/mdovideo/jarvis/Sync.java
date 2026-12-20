@@ -95,7 +95,9 @@ public class Sync extends JobService {
      Plan.keepEstimate(p.getBoolean("started",false),p.getInt("travel",0),t,fallback)){
    Timer.show(c);return;
   }
-  SharedPreferences.Editor edit=p.edit().putString("source",fallback?"Da verificare":e.place.isEmpty()?"Manuale":e.source(c)).putInt("meters",fallback||s.contains("manual"+e.key)?0:s.getInt("meters"+e.cache(c),0)).putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
+  String pin=Plan.point(e.place);
+  if(pin.isEmpty()&&!fallback&&!s.contains("manual"+e.key))pin=s.getString("pin:"+e.cache(c),"");
+  SharedPreferences.Editor edit=p.edit().putString("destination",pin.isEmpty()?e.place:pin).putString("source",fallback?"Da verificare":e.place.isEmpty()?"Manuale":e.source(c)).putInt("meters",fallback||s.contains("manual"+e.key)?0:s.getInt("meters"+e.cache(c),0)).putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
     .putInt("prep",s.getInt("prep"+e.key,0)).putInt("travel",t).putBoolean("fallback",fallback);
   if(!same)edit.putLong("id",now);
   if(same&&unresolved(p)&&!fallback&&now<new Plan(e.at,t,0).leave)edit.putInt("phase",0);
@@ -103,14 +105,6 @@ public class Sync extends JobService {
  }
  static boolean unresolved(SharedPreferences p){
   return p.getBoolean("fallback",false)&&!p.getString("place","").isEmpty();
- }
- static List<Address> matchingPostalCode(List<Address> items,String query){
-  java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\b[0-9]{5}\\b").matcher(query);
-  if(!m.find()||items.size()<2)return items;
-  String zip=m.group();
-  List<Address> matches=new ArrayList<>();
-  for(Address a:items)if(zip.equals(a.getPostalCode()))matches.add(a);
-  return matches.isEmpty()?items:matches;
  }
  static boolean samePlace(List<Address> items){
   if(items.isEmpty())return false;
@@ -139,7 +133,7 @@ public class Sync extends JobService {
    if(!gps.equals(fix)){
     fix=gps;generation=System.currentTimeMillis();
     SharedPreferences.Editor clear=s.edit();
-    for(String k:s.getAll().keySet())if(k.startsWith("live:")||k.startsWith("meterslive:")||k.startsWith("retrylive:"))clear.remove(k);
+    for(String k:s.getAll().keySet())if(k.startsWith("pin:live:")||k.startsWith("live:")||k.startsWith("meterslive:")||k.startsWith("retry2:live:")||k.startsWith("retrylive:"))clear.remove(k);
     clear.apply();
    }
    String home=s.getString("from","");
@@ -150,17 +144,17 @@ public class Sync extends JobService {
     if(!e.ok()||e.place.isEmpty()||e.duration(c)>=0)continue;
     if(++count>2||!enabled(c)||!s.getBoolean("online",false))break;
     String k=e.cache(c);long now=System.currentTimeMillis();
-    if(now-s.getLong("retry"+k,0)<(job?300000:30000))continue;
-    s.edit().putLong("retry"+k,now).apply();
+    if(now-s.getLong("retry2:"+k,0)<(job?300000:30000))continue;
+    s.edit().putLong("retry2:"+k,now).apply();
     try{
-     List<Address> a=Route.resolve(c,from),b=matchingPostalCode(Route.resolve(c,e.place),e.place);
+     List<Address> a=Route.resolve(c,from),b=Route.resolve(c,e.place);
      if(!samePlace(a)||!samePlace(b)){
       s.edit().putBoolean("ambiguous:"+e.key,true).apply();continue;
      }
      if(!enabled(c)||!s.getBoolean("online",false)||!home.equals(s.getString("from",""))||!gps.isEmpty()&&!Origin.active(c)||!k.equals(e.cache(c)))break;
      double[] value=Route.estimate(a.get(0),b.get(0));
      if(s.getBoolean("online",false)&&k.equals(e.cache(c))){
-      s.edit().remove("ambiguous:"+e.key).putInt(k,(int)value[0]).putInt("meters"+k,(int)Math.round(value[1]*1000)).apply();sync(c);
+      s.edit().remove("ambiguous:"+e.key).putString("pin:"+k,Route.pin(b.get(0))).putInt(k,(int)value[0]).putInt("meters"+k,(int)Math.round(value[1]*1000)).apply();sync(c);
      }
     }catch(Exception ignored){}
    }

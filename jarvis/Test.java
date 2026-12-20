@@ -21,6 +21,13 @@ class Test {
      Plan.scheduled(t+2,t,false,"Bucchianico",true,0)||
      Plan.scheduled(t+2,t,true,"Bucchianico",false,1)||
      Plan.scheduled(t,t,false,"Bucchianico",false,1))throw new AssertionError("Agenda");
+  String town="Bucchianico, 66011 Bucchianico CH, Italia";
+  if(!Plan.town(town).equals("bucchianico")||!Plan.town("66011 Bucchianico CH, Italia").equals(Plan.town(town))
+     ||!Plan.zip(town).equals("66011")||!Plan.town("Via Roma 10, 66011 Bucchianico CH, Italia").isEmpty()
+     ||!Plan.town("Hotel Centro, 66011 Bucchianico CH, Italia").isEmpty()
+     ||!Plan.point("geo:42.123,14.456").equals("42.123,14.456")
+     ||!Plan.point("https://www.google.com/maps/search/?api=1&query=42.123%2C14.456").equals("42.123,14.456")
+     ||!Plan.point("95.5, 14.456").isEmpty())throw new AssertionError("Destination");
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();

@@ -17,14 +17,14 @@ public class Depart extends Activity {
    Home a=foreground.get();
    if(a==null||a.isFinishing()||a.getSystemService(KeyguardManager.class).isKeyguardLocked())return;
    SharedPreferences p=Timer.prefs(a);
-   String where=p.getString("place","");
+   String where=p.getString("destination",p.getString("place",""));
    if(p.getLong("id",0)==id&&p.getInt("phase",0)==3&&!where.isEmpty())open(a,where);
   });
  }
  protected void onCreate(Bundle b){
   super.onCreate(b);
   SharedPreferences p=Timer.prefs(this);
-  String where=p.getString("place","");
+  String where=p.getString("destination",p.getString("place",""));
   if(("maps-"+p.getLong("id",0)).equals(getIntent().getAction())&&p.getInt("phase",0)==3&&!where.isEmpty())open(this,where);
   finish();
  }
