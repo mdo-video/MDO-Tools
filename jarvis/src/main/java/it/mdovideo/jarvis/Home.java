@@ -74,12 +74,41 @@ public class Home extends Activity {
  }
  String date(long t){return Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM · HH:mm",java.util.Locale.ITALIAN));}
  String state(){java.util.Map<String,?> snapshot=new java.util.TreeMap<>(Timer.prefs(this).getAll());snapshot.remove("islandNext");return snapshot.toString()+AuthorMail.prefs(this).getLong("updated",0)+Sync.enabled(this)+routing.getBoolean("ambiguous:"+Timer.prefs(this).getString("event",""),false);}
+ long emptyVersion,emptyUntil;
+ void explainAgenda(LinearLayout card,TextView message){
+  int seq=revision;
+  new Thread(()->{
+   try{
+    java.util.List<Sync.Event> events=Sync.read(this);
+    runOnUiThread(()->{
+     if(seq!=revision||isDestroyed()||Timer.prefs(this).contains("end"))return;
+     if(events.isEmpty()){message.setText("Nessun appuntamento con orario nei prossimi 90 giorni.");return;}
+     emptyUntil=events.get(0).at;
+     for(Sync.Event e:events)if(e.ok()){
+      message.setText(e.title+" · "+date(e.at)+"\nAggiornamento del timer in corso…");return;
+     }
+     for(Sync.Event e:events)if(e.choice<0&&!e.done&&!e.excluded&&!e.place.isEmpty()){
+      message.setText(e.title+" · "+date(e.at)+"\nTimer disattivato per questa data.");
+      TextView action=chip(card,"Riattiva in automatico",true,()->{
+       if(e.at<=System.currentTimeMillis()||routing.getInt("agenda:"+e.key,0)>=0||
+          routing.getBoolean("done"+e.key,false)){render();return;}
+       routing.edit().remove("agenda:"+e.key).remove("include"+e.key).apply();
+       runSync();render();
+      });
+      card.removeView(action);card.addView(action,2);return;
+     }
+     message.setText("Calendario letto · nessun timer programmato. In Agenda trovi il motivo per ogni evento.");
+    });
+   }catch(Exception ex){runOnUiThread(()->{if(seq==revision)message.setText("Lettura del calendario non riuscita.");});}
+  }).start();
+ }
  void home(){
-  stamp=state();SharedPreferences p=Timer.prefs(this);
+  stamp=state();emptyVersion=Sync.agendaVersion.get();emptyUntil=Long.MAX_VALUE;SharedPreferences p=Timer.prefs(this);
   if(!p.contains("end")){
    LinearLayout l=card();text(l,Sync.enabled(this)?"Agenda attiva":"Pianifica la giornata",25,WHITE,true);
-   text(l,Sync.enabled(this)?"Nessun evento incluso nei prossimi 90 giorni. Controlla il calendario selezionato.":"Scegli il calendario e imposta la partenza abituale per attivare i prossimi appuntamenti.",16,GRAY,false);
-   chip(l,Sync.enabled(this)?"Apri agenda":"Configura InTempo",true,()->go(Sync.enabled(this)?1:3));
+   TextView message=text(l,Sync.enabled(this)?"Lettura del calendario…":"Scegli il calendario e imposta la partenza abituale per attivare i prossimi appuntamenti.",16,GRAY,false);
+   chip(l,Sync.enabled(this)?"Apri agenda":"Configura InTempo",!Sync.enabled(this),()->go(Sync.enabled(this)?1:3));
+   if(Sync.enabled(this))explainAgenda(l,message);
    button("Prova il timer · ultimi 15 minuti",this::demo);return;
   }
   long at=p.getLong("end",0);int minutes=p.getInt("travel",0),phase=p.getInt("phase",0);
@@ -223,7 +252,7 @@ public class Home extends Activity {
        TextView address=text(l,e.place,14,GRAY,false);address.setMaxLines(2);address.setEllipsize(android.text.TextUtils.TruncateAt.END);
       }
       String status=Plan.agendaStatus(included,e.done,auto,current,running,phase);
-      if(!included&&!e.done)status+=" · "+(e.choice<0?"Scelta manuale":e.reason);
+      if(!included&&!e.done)status+=" · "+(e.choice<0?"Disattivato per questa data":e.reason);
       if(included&&(auto||current)&&!running){
        status+="\n"+(provisional?"Preparazione stimata":"Preparazione")+" · "+date(plan.wake);
       }
@@ -232,6 +261,8 @@ public class Home extends Activity {
       stateLabel.setBackground(bg(tone==MINT?0xff183c32:tone==GRAY?0xff273033:0xff403323,14));
       stateLabel.setPadding(dp(10),dp(9),dp(10),dp(9));
       LinearLayout.LayoutParams badge=new LinearLayout.LayoutParams(-1,-2);badge.setMargins(0,dp(6),0,dp(6));stateLabel.setLayoutParams(badge);
+      if(e.choice<0&&!e.done&&!e.excluded&&!e.place.isEmpty())
+       link(l,"Riattiva in automatico",()->toggleEvent(e,true));
       if(included&&(auto||current)){
        if(current&&!running&&!routing.getBoolean("large",false))
         text(l,plan.lead(now)?"Preavviso in corso":"Preavviso · "+date(plan.leadStart()),13,GRAY,false);
@@ -265,8 +296,10 @@ public class Home extends Activity {
  }
  void toggleEvent(Sync.Event e,boolean include){
   if(e.at<=System.currentTimeMillis()){msg("Evento già iniziato");go(1);return;}
-  routing.edit().putInt("agenda:"+e.key,include?1:-1)
-    .remove("done"+e.key).remove("include"+e.key).apply();
+  int choice=Plan.timerChoice(include,e.place,e.excluded);
+  SharedPreferences.Editor change=routing.edit().remove("done"+e.key).remove("include"+e.key);
+  if(choice==0)change.remove("agenda:"+e.key);else change.putInt("agenda:"+e.key,choice);
+  change.apply();
   if(!Sync.enabled(this))msg("Scelta salvata · automazione disattivata");
   agendaChanged();
  }
@@ -425,7 +458,7 @@ public class Home extends Activity {
   if(tab==3&&liveStatus!=null&&liveStatus.isAttachedToWindow())liveStatus.setText(Timer.status(Home.this)+Xiaomi.status());
   if(tab==1&&checkSelfPermission("android.permission.READ_CALENDAR")==0&&
      (agendaVersion!=Sync.agendaVersion.get()||!agendaStamp.equals(state())||System.currentTimeMillis()>=agendaNext))refreshAgenda();
-  if(tab==0){if(!state().equals(stamp))render();else tick();}
+  if(tab==0){if(!state().equals(stamp)||clock==null&&(emptyVersion!=Sync.agendaVersion.get()||System.currentTimeMillis()>=emptyUntil))render();else tick();}
   h.postDelayed(this,1000);
  }};
  public void onResume(){super.onResume();Sync.visible=true;Sync.agendaVersion.incrementAndGet();Depart.foreground=new java.lang.ref.WeakReference<>(this);runSync();update.run();}

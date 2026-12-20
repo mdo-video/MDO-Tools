@@ -66,6 +66,12 @@ class Test {
      !Plan.retainCurrent(earlier,earlier,0,true,false)||
      !Plan.scheduled(earlier,t,false,"Francavilla al Mare",false,0))
     throw new AssertionError("Earlier calendar insertion");
+  String location="Francavilla al Mare";
+  int off=Plan.timerChoice(false,location,false),back=Plan.timerChoice(true,location,false);
+  if(off!=-1||back!=0||Plan.scheduled(t+1,t,false,location,false,off)||
+     !Plan.scheduled(t+1,t,false,location,false,back)||Plan.scheduled(t+1,t,true,location,false,back)||
+     Plan.scheduled(t+1,t,false,location,true,back)||Plan.timerChoice(true,"",false)!=1||
+     Plan.timerChoice(true,location,true)!=1)throw new AssertionError("Restore automatic selection");
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();

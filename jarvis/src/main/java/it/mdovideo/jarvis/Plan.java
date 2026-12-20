@@ -120,6 +120,11 @@ class Plan {
   if(current)return "Programmato";
   return auto?"In coda":"In pausa";
  }
+ static int timerChoice(boolean on,String place,boolean filtered){
+  // Clear a stale exception whenever the requested state already follows the normal rules.
+  boolean automatic=!filtered&&!place.trim().isEmpty();
+  return on==automatic?0:on?1:-1;
+ }
  static boolean scheduled(long at,long now,boolean done,String place,boolean filtered,int choice){
   return eligible(at,now,done,choice<0||filtered||place.trim().isEmpty(),choice>0);
  }
