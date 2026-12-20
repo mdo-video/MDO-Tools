@@ -13,19 +13,19 @@ jobs:
         run: |
           set -eu
           for n in {1..60}; do
-            if gh release download "jarvis-signed-c1f17a9d894df632867873fd6e16280e0404eb33" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
+            if gh release download "jarvis-signed-f0576aaf21a4871c77d95c2bbd80e88d3d6e3068" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
             sleep 10
           done
           test -s Jarvis.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep 'certificate SHA-256 digest: 32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b'
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='31'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='32'"
           mv Jarvis.apk InTempo.apk
-          tag=jarvis-v0.2.27
+          tag=jarvis-v0.2.28
           repo="$GITHUB_REPOSITORY"
           sha=$(sha256sum InTempo.apk | cut -d' ' -f1)
           signer=32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b
-          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s InTempo.apk)" --arg url "https://github.com/$repo/releases/download/$tag/InTempo.apk" '{schema:1,repo:"MDO-Tools",apps:[{name:"InTempo",package:"it.mdovideo.jarvis.store",version:"0.2.27-alpha",code:31,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"Timer uniforme su HyperIsland e schermata di blocco"}]}' > mdo-update.json
-          gh release create "$tag" InTempo.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "InTempo 0.2.27 Alpha" --notes "Timer rosso lampeggiante nella vista espansa e nuova notifica sulla schermata di blocco."
+          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s InTempo.apk)" --arg url "https://github.com/$repo/releases/download/$tag/InTempo.apk" '{schema:1,repo:"MDO-Tools",apps:[{name:"InTempo",package:"it.mdovideo.jarvis.store",version:"0.2.28-alpha",code:32,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"Nuova icona InTempo con segnaposto e orologio"}]}' > mdo-update.json
+          gh release create "$tag" InTempo.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "InTempo 0.2.28 Alpha" --notes "Nuovo logo MDO con segnaposto e orologio per schermata Home, app, HyperIsland e notifiche."
           curl -fsSL --retry 4 "https://github.com/$repo/releases/latest/download/mdo-update.json" -o live.json
           cmp live.json mdo-update.json
           cat live.json
