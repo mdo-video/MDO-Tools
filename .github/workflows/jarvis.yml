@@ -13,20 +13,20 @@ jobs:
         run: |
           set -eu
           for n in {1..60}; do
-            if gh release download "jarvis-signed-eca13883a225a26f3c0992114cd061d72cd3347a" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
+            if gh release download "jarvis-signed-70bd68850e1b04b7bc7149e7116de1b8b282ed37" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
             sleep 10
           done
           test -s Jarvis.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep 'certificate SHA-256 digest: 32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b'
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep 'certificate SHA-1 digest:'
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='38'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='39'"
           mv Jarvis.apk InTempo.apk
-          tag=jarvis-v0.2.34
+          tag=jarvis-v0.2.35
           repo="$GITHUB_REPOSITORY"
           sha=$(sha256sum InTempo.apk | cut -d' ' -f1)
           signer=32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b
-          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s InTempo.apk)" --arg url "https://github.com/$repo/releases/download/$tag/InTempo.apk" '{schema:1,repo:"MDO-Tools",apps:[{name:"InTempo",package:"it.mdovideo.jarvis.store",version:"0.2.34-alpha",code:38,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"Conti alla rovescia più chiari e prova di 15 minuti"}]}' > mdo-update.json
-          gh release create "$tag" InTempo.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "InTempo 0.2.34 Alpha" --notes "Preparazione tra, Parti tra, Arrivo tra e Appuntamento tra. La prova inizia da 15:00."
+          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s InTempo.apk)" --arg url "https://github.com/$repo/releases/download/$tag/InTempo.apk" '{schema:1,repo:"MDO-Tools",apps:[{name:"InTempo",package:"it.mdovideo.jarvis.store",version:"0.2.35-alpha",code:39,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"Agenda aggiornata alle modifiche del calendario"}]}' > mdo-update.json
+          gh release create "$tag" InTempo.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "InTempo 0.2.35 Alpha" --notes "Aggiornamento automatico del calendario. Priorità agli appuntamenti anticipati durante la preparazione, mantenendo il viaggio già in corso."
           curl -fsSL --retry 4 "https://github.com/$repo/releases/latest/download/mdo-update.json" -o live.json
           cmp live.json mdo-update.json
           cat live.json
