@@ -73,7 +73,7 @@ public class Home extends Activity {
   for(int n=0;n<3;n++){int k=n;chip(nav,names[n],tab==n,()->go(k));}
  }
  String date(long t){return Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM · HH:mm",java.util.Locale.ITALIAN));}
- String state(){return Timer.prefs(this).getAll().toString()+Sync.enabled(this);}
+ String state(){java.util.Map<String,?> snapshot=new java.util.TreeMap<>(Timer.prefs(this).getAll());snapshot.remove("islandNext");return snapshot.toString()+Sync.enabled(this)+routing.getBoolean("ambiguous:"+Timer.prefs(this).getString("event",""),false);}
  void home(){
   stamp=state();SharedPreferences p=Timer.prefs(this);
   if(!p.contains("end")){
@@ -88,9 +88,10 @@ public class Home extends Activity {
   clock=label("",105);clock.setGravity(Gravity.CENTER);clock.setSingleLine(true);clock.setHorizontallyScrolling(false);clock.setAutoSizeTextTypeUniformWithConfiguration(22,146,1,2);
   clock.setFontFeatureSettings("tnum");clock.setIncludeFontPadding(false);clock.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(134)));
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(1000);box.addView(progress,-1,dp(14));
-  if(phase==3||p.getBoolean("started",false)){
+  if(phase==3||System.currentTimeMillis()>=plan.leadStart()){
    String key="next"+phase+"-"+p.getLong("id",0)+"-3";
-   button("Stop",()->send(key));
+   TextView stop=chip(box,"Stop",false,()->send(key));
+   stop.setBackground(bg(0xffcb2338,32));stop.setTextColor(Color.WHITE);stop.setTypeface(Typeface.DEFAULT_BOLD);
   }
   LinearLayout l=card();text(l,p.getString("title",""),22,WHITE,true);text(l,date(at),15,GRAY,false);
   String dest=p.getString("place","");if(!dest.isEmpty())text(l,dest,15,GRAY,false);
@@ -98,7 +99,22 @@ public class Home extends Activity {
   if(p.getInt("meters",0)>0)line(l,"Percorso",String.format(java.util.Locale.ITALY,"%.1f km",p.getInt("meters",0)/1000.0));
   line(l,"Preparazione",Timer.time(plan.wake));line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio",minutes+" min");line(l,"Arrivo",Timer.time(at));
   if(phase<3&&p.getBoolean("fallback",false))text(l,dest.isEmpty()?"Luogo assente · viaggio impostato a 0 min":"Stima non confermata · margine provvisorio "+minutes+" min",15,0xffffbf72,true);
-  if(phase<3&&p.getBoolean("fallback",false))chip(l,"Verifica percorso",false,()->go(1));
+  if(p.getString("source","").equals("Manuale")&&!dest.isEmpty()&&!p.getString("event","").isEmpty()&&phase!=3){
+   String key=p.getString("event","");
+   chip(l,"Ricalcola dal GPS",false,()->{
+    if(!Origin.active(this)){enableGps();return;}
+    quickRoute(key,dest);
+   });
+  }
+  if(Sync.unresolved(p)){
+   String event=p.getString("event","");
+   if(!Origin.active(this)&&routing.getString("from","").isEmpty())chip(l,"Calcola dal GPS",true,this::enableGps);
+   else{
+    boolean ambiguous=routing.getBoolean("ambiguous:"+event,false);
+    text(l,ambiguous?"Più indirizzi possibili. Scegli quello corretto.":"Il tempo di viaggio non è ancora confermato.",14,GRAY,false);
+    chip(l,ambiguous?"Scegli indirizzo":"Calcola percorso ora",true,()->quickRoute(event,dest));
+   }
+  }
   if(!dest.isEmpty())chip(l,"Apri in Maps",false,()->maps(dest));
   if(!getSystemService(NotificationManager.class).areNotificationsEnabled())button("Notifiche disattivate · Impostazioni",()->go(3));
   if(!Timer.exact(this))button("Orari approssimativi · Impostazioni",()->go(3));
@@ -112,7 +128,7 @@ public class Home extends Activity {
   SharedPreferences p=Timer.prefs(this);long now=System.currentTimeMillis();int ph=p.getInt("phase",0);
   Plan plan=new Plan(p.getLong("end",0),p.getInt("travel",0),p.getInt("prep",0));
   if(plan.departing(ph,now)&&p.contains("end"))Timer.worker.execute(()->{synchronized(Sync.class){Timer.show(getApplicationContext());}});
-  boolean waiting=ph==0&&now<plan.wake&&!p.getBoolean("started",false);
+  boolean waiting=plan.waiting(ph,now);
   long target=waiting?plan.wake:plan.target(ph),left=target-now;
   stage.setText(waiting?"INIZIA TRA":Plan.caption(ph,left).toUpperCase(java.util.Locale.ITALIAN));
   long sec=(Math.abs(left)+999)/1000;
@@ -127,7 +143,7 @@ public class Home extends Activity {
  }
  void runSync(){
   Context app=getApplicationContext();
-  Sync.jobs(app);Sync.pool.execute(()->{Sync.sync(app);Sync.routes(app);});
+  Sync.jobs(app);Sync.pool.execute(()->{Sync.refresh(app,false);});
  }
  void demo(){
   if(Timer.prefs(this).contains("end")){msg("C'è già un appuntamento attivo");return;}
@@ -348,7 +364,7 @@ public class Home extends Activity {
     java.util.List<android.location.Address> list=Route.resolve(getApplicationContext(),query);
     runOnUiThread(()->{
      if(!current(id))return;
-     if(list.size()==1){done.accept(list.get(0));return;}
+     if(Sync.samePlace(list)){done.accept(list.get(0));return;}
      String[] lines=new String[list.size()];
      for(int j=0;j<lines.length;j++)lines[j]=list.get(j).getAddressLine(0);
      new AlertDialog.Builder(this).setTitle(kind+" · scegli indirizzo").setItems(lines,(d,k)->{if(current(id))done.accept(list.get(k));}).setOnCancelListener(d->fail(id)).show();
@@ -356,7 +372,41 @@ public class Home extends Activity {
    }catch(Exception e){runOnUiThread(()->fail(id));}
   }).start();
  }
- void fail(int id){if(current(id))details.setText("Percorso non disponibile. Controlla gli indirizzi o inserisci i minuti.");}
+ void fail(int id){if(current(id)&&tab==0){msg("Percorso non disponibile. Controlla GPS, rete e indirizzo.");return;}if(current(id))details.setText("Percorso non disponibile. Controlla gli indirizzi o inserisci i minuti.");}
+ void quickRoute(String event,String dest){
+  int id=++request;
+  Context app=getApplicationContext();
+  boolean wasManual=routing.contains("manual"+event);
+  msg("Calcolo percorso…");
+  Sync.pool.execute(()->{
+   String gps=Origin.get(app,false),home=routing.getString("from","");
+   String from=gps.isEmpty()?home:gps;
+   runOnUiThread(()->{
+    if(!current(id))return;
+    if(wasManual&&gps.isEmpty()){msg("GPS non disponibile. Mantengo i minuti manuali.");return;}
+    if(from.isEmpty()){msg("Posizione non disponibile. Controlla il GPS.");return;}
+    resolve(id,"Partenza",from,a->resolve(id,"Destinazione",dest,b->Sync.pool.execute(()->{
+     try{
+      if(!routing.getBoolean("online",false)||(!gps.isEmpty()&&!Origin.active(app)))return;
+      double[] result=Route.estimate(a,b);
+      synchronized(Sync.class){
+       SharedPreferences plan=Timer.prefs(app);
+       if(!event.equals(plan.getString("event",""))||!dest.equals(plan.getString("place",""))||
+        plan.getInt("phase",0)==3&&!Sync.unresolved(plan)||wasManual!=routing.contains("manual"+event)||!routing.getBoolean("online",false)||
+        (gps.isEmpty()?!home.equals(routing.getString("from","")):!Origin.active(app)))return;
+       if(!gps.isEmpty()&&!gps.equals(Sync.fix)){Sync.fix=gps;Sync.generation=System.currentTimeMillis();}
+       String cache=gps.isEmpty()?"route:"+home+"\n"+dest:"live:"+event+"@"+Sync.generation+"@"+dest;
+       routing.edit().remove("manual"+event).remove("ambiguous:"+event).putInt(cache,(int)result[0])
+        .putInt("meters"+cache,(int)Math.round(result[1]*1000)).apply();
+       plan.edit().putInt("travel",(int)result[0]).putInt("meters",(int)Math.round(result[1]*1000))
+         .putString("source",gps.isEmpty()?"Indirizzo salvato":"GPS").putBoolean("fallback",false).putInt("phase",0).apply();
+       Timer.show(app);
+      }
+     }catch(Exception ex){runOnUiThread(()->fail(id));}
+    })));
+   });
+  });
+ }
  void route(){
   int id=++request;travel.setText("");
   String from=routing.getString("from","");

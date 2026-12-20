@@ -24,7 +24,7 @@ public class Sync extends JobService {
    .addTriggerContentUri(new JobInfo.TriggerContentUri(CalendarContract.CONTENT_URI,1)).setTriggerContentUpdateDelay(3000).setTriggerContentMaxDelay(15000).build());
  }
  public boolean onStartJob(JobParameters params){
-  pool.execute(()->{try{sync(this);routes(this,true);}finally{jobFinished(params,false);if(params.getJobId()==42)watch(this);}});return true;
+  pool.execute(()->{try{refresh(this,true);}finally{jobFinished(params,false);if(params.getJobId()==42)watch(this);}});return true;
  }
  public boolean onStopJob(JobParameters params){return true;}
  static volatile long generation;
@@ -68,7 +68,7 @@ public class Sync extends JobService {
  }
  static synchronized void sync(Context c){
   SharedPreferences p=Timer.prefs(c),s=cfg(c);long now=System.currentTimeMillis();
-  if(p.contains("end")&&(p.getInt("phase",0)==3||p.getBoolean("started",false)&&p.getLong("end",0)<=now)){Timer.show(c);return;}
+  if(p.contains("end")&&(p.getInt("phase",0)==3&&!unresolved(p)||p.getBoolean("started",false)&&p.getLong("end",0)<=now)){Timer.show(c);return;}
   if(p.contains("end")&&p.getLong("end",0)<=now)Timer.stop(c);
   String old=p.getString("event","");
   if(p.contains("end")&&old.isEmpty()){Timer.show(c);return;}
@@ -92,7 +92,19 @@ public class Sync extends JobService {
   SharedPreferences.Editor edit=p.edit().putString("source",fallback?"Da verificare":e.source(c)).putInt("meters",fallback||s.contains("manual"+e.key)?0:s.getInt("meters"+e.cache(c),0)).putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
     .putInt("prep",s.getInt("prep"+e.key,0)).putInt("travel",t).putBoolean("fallback",fallback);
   if(!same)edit.putLong("id",now);
+  if(same&&unresolved(p)&&!fallback&&now<e.at-t*Plan.MIN)edit.putInt("phase",0);
   edit.apply();Timer.show(c);
+ }
+ static boolean unresolved(SharedPreferences p){
+  return p.getBoolean("fallback",false)&&!p.getString("place","").isEmpty();
+ }
+ static List<Address> matchingPostalCode(List<Address> items,String query){
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\b[0-9]{5}\\b").matcher(query);
+  if(!m.find()||items.size()<2)return items;
+  String zip=m.group();
+  List<Address> matches=new ArrayList<>();
+  for(Address a:items)if(zip.equals(a.getPostalCode()))matches.add(a);
+  return matches.isEmpty()?items:matches;
  }
  static boolean samePlace(List<Address> items){
   if(items.isEmpty())return false;
@@ -104,6 +116,9 @@ public class Sync extends JobService {
   }
   return true;
  }
+ static void refresh(Context c,boolean job){
+  try{routes(c,job);}finally{sync(c);}
+ }
  static void routes(Context c){routes(c,false);}
  static void routes(Context c,boolean job){
   SharedPreferences s=cfg(c);
@@ -112,8 +127,9 @@ public class Sync extends JobService {
    List<Event> all=read(c);
    boolean need=false;
    for(Event e:all)if(e.ok()&&!e.place.isEmpty()&&!s.contains("manual"+e.key)){need=true;break;}
-   if(!need||Timer.prefs(c).getInt("phase",0)==3)return;
+   if(!need||Timer.prefs(c).getInt("phase",0)==3&&!unresolved(Timer.prefs(c)))return;
    String gps=Origin.get(c,job);
+   if(gps.isEmpty()&&Origin.active(c)&&goodOrigin()&&!job)gps=fix;
    if(!gps.equals(fix)){
     fix=gps;generation=System.currentTimeMillis();
     SharedPreferences.Editor clear=s.edit();
@@ -122,25 +138,26 @@ public class Sync extends JobService {
    }
    String home=s.getString("from","");
    String from=gps.isEmpty()?home:gps;
-   if(from.isEmpty()){sync(c);return;}
+   if(from.isEmpty())return;
    int count=0;
    for(Event e:all){
     if(!e.ok()||e.place.isEmpty()||e.duration(c)>=0)continue;
     if(++count>2||!enabled(c)||!s.getBoolean("online",false))break;
     String k=e.cache(c);long now=System.currentTimeMillis();
-    if(now-s.getLong("retry"+k,0)<300000)continue;
+    if(now-s.getLong("retry"+k,0)<(job?300000:30000))continue;
     s.edit().putLong("retry"+k,now).apply();
     try{
-     List<Address> a=Route.resolve(c,from),b=Route.resolve(c,e.place);
-     if(!samePlace(a)||!samePlace(b))continue;
+     List<Address> a=Route.resolve(c,from),b=matchingPostalCode(Route.resolve(c,e.place),e.place);
+     if(!samePlace(a)||!samePlace(b)){
+      s.edit().putBoolean("ambiguous:"+e.key,true).apply();continue;
+     }
      if(!enabled(c)||!s.getBoolean("online",false)||!home.equals(s.getString("from",""))||!gps.isEmpty()&&!Origin.active(c)||!k.equals(e.cache(c)))break;
      double[] value=Route.estimate(a.get(0),b.get(0));
      if(s.getBoolean("online",false)&&k.equals(e.cache(c))){
-      s.edit().putInt(k,(int)value[0]).putInt("meters"+k,(int)Math.round(value[1]*1000)).apply();sync(c);
+      s.edit().remove("ambiguous:"+e.key).putInt(k,(int)value[0]).putInt("meters"+k,(int)Math.round(value[1]*1000)).apply();sync(c);
      }
     }catch(Exception ignored){}
    }
-   sync(c);
   }catch(Exception ignored){}
  }
 }

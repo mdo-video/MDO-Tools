@@ -26,6 +26,12 @@ class Test {
       !Plan.islandColor(true,ms,false).equals("#FF515B")||
       !Plan.islandColor(false,ms,true).equals("#FFFFFF"))throw new AssertionError();
   }
+  long event=LocalDate.of(2026,12,20).atTime(4,30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+  long now=event-136*Plan.MIN-10000;
+  Plan before=new Plan(event,60,0),after=new Plan(event,32,0);
+  if(before.waiting(0,now)||!after.waiting(0,now)||after.wake-now!=850000L||after.leave-after.wake!=90*Plan.MIN||
+    after.waiting(0,after.wake)||!after.waiting(0,after.wake-1)||!Plan.island(-1,after.wake-now).equals("Inizia tra 14:10"))throw new AssertionError();
+  if(new Plan(event,30,0).wake-now!=970000L)throw new AssertionError();
   Plan p=new Plan(t,60,40);
   if(p.lead(p.wake-1800001)||!p.lead(p.wake-1800000)||!p.lead(p.wake-1)||p.lead(p.wake)||p.target(-1)!=p.wake||!Plan.island(-1,1453000).equals("Inizia tra 24:13"))throw new AssertionError();
   if(p.departing(0,p.leave-1)||!p.departing(0,p.leave)||p.departing(3,p.arrival+1))throw new AssertionError();

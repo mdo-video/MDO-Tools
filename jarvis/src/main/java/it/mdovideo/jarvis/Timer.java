@@ -25,6 +25,7 @@ public class Timer extends BroadcastReceiver {
      Sync.jobs(c);
      if("tick".equals(key)&&prefs(c).getLong("end",0)>System.currentTimeMillis()){synchronized(Sync.class){show(c);}}
      else Sync.sync(c);
+     if(Sync.unresolved(prefs(c)))Sync.pool.execute(()->Sync.refresh(c.getApplicationContext(),true));
     }
    }finally{pending.finish();}
   }).start();
@@ -67,7 +68,7 @@ public class Timer extends BroadcastReceiver {
   long now=System.currentTimeMillis();
   Plan plan=new Plan(p.getLong("end",0),p.getInt("travel",0),p.getInt("prep",0));
   if(plan.departing(p.getInt("phase",0),now)){show(c);return;}
-  if(!p.getBoolean("started",false)){
+  if(plan.waiting(p.getInt("phase",0),now)||!p.getBoolean("started",false)){
    if(plan.lead(now))display(c,p,plan,-1,now,true,true);
    else if(now>=plan.wake)show(c);
    return;
@@ -166,7 +167,11 @@ public class Timer extends BroadcastReceiver {
   AlarmManager am=c.getSystemService(AlarmManager.class);
   PendingIntent tick=action(c,"tick");
   am.cancel(tick);
-  boolean waiting=phase==0&&now<plan.wake&&!p.getBoolean("started",false);
+  boolean waiting=plan.waiting(phase,now);
+  if(waiting&&p.getBoolean("started",false)){
+   p.edit().putBoolean("started",false).putInt("phase",0).apply();
+   c.getSystemService(NotificationManager.class).cancel(10);
+  }
   long next=waiting?plan.wake:phase<3&&now<plan.leave?plan.leave:plan.arrival;
   boolean nativeMode=!Sync.cfg(c).getBoolean("large",false);
   if(waiting&&nativeMode&&now<plan.leadStart())next=plan.leadStart();

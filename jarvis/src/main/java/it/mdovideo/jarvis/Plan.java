@@ -10,6 +10,7 @@ class Plan {
   wake=leave-(prep==0?automatic:prep)*MIN;
  }
  long leadStart(){return wake-30*MIN;}
+ boolean waiting(int phase,long now){return phase!=3&&now<wake;}
  boolean lead(long now){return now>=leadStart()&&now<wake;}
  static boolean usableFix(long age,float accuracy){return age>=0&&age<=10*MIN&&accuracy>0&&accuracy<=500;}
  static String ref(long at,String title){return Long.toString(at/60000,36)+"."+Integer.toUnsignedString(title.trim().hashCode(),36);}
