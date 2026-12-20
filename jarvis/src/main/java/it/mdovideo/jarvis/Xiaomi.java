@@ -46,11 +46,14 @@ final class Xiaomi {
    if(allowed()&&phase>=0&&note.actions!=null&&note.actions.length>0&&note.actions[0].actionIntent!=null){
     String stopKey="miui.focus.action_stop";
     String tint=urgent?"#FF515B":"#87F1C0";
+    String stage=left<0?"In ritardo":phase==3?"In viaggio":phase==2?"Partenza":"Preparazione";
     JSONObject clock=new JSONObject().put("type",1).put("title",digits)
-      .put("subContent",label).put("picFunction",key).put("colorTitle",tint).put("colorTitleDark",tint);
+      .put("subContent",stage).put("colorTitle",tint).put("colorTitleDark",tint);
     JSONObject stop=new JSONObject().put("type",2).put("actionTitle","Stop").put("action",stopKey);
-    controls.putParcelable(stopKey,new Notification.Action.Builder(Icon.createWithResource(c,R.drawable.jarvis),
-       "Stop",note.actions[0].actionIntent).build());
+    android.text.SpannableString stopLabel=new android.text.SpannableString("Stop");
+    stopLabel.setSpan(new android.text.style.ForegroundColorSpan(0xffff515b),0,stopLabel.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    controls.putParcelable(stopKey,new Notification.Action.Builder(Icon.createWithResource(c,R.drawable.ic_stop_red),
+       stopLabel,note.actions[0].actionIntent).build());
     params.remove("baseInfo");
     // Keep clock and schedule in separate native rows, with matched label/value pairs.
     JSONObject footer=new JSONObject().put("type",2).put("actionInfo",stop)
