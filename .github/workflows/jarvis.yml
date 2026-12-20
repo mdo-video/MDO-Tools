@@ -13,19 +13,19 @@ jobs:
         run: |
           set -eu
           for n in {1..60}; do
-            if gh release download "jarvis-signed-62cb2d890577b456e356231cc19116ec1cdd14a8" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
+            if gh release download "jarvis-signed-4a7231d560151dfb36366f825a0ab4cf2a40f599" -R mdo-video/MDO-App-Store -p Jarvis.apk --clobber 2>/dev/null; then break; fi
             sleep 10
           done
           test -s Jarvis.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Jarvis.apk | grep 'certificate SHA-256 digest: 32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b'
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='29'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Jarvis.apk | grep "package: name='it.mdovideo.jarvis.store' versionCode='30'"
           mv Jarvis.apk InTempo.apk
-          tag=jarvis-v0.2.25
+          tag=jarvis-v0.2.26
           repo="$GITHUB_REPOSITORY"
           sha=$(sha256sum InTempo.apk | cut -d' ' -f1)
           signer=32bab2318caf5dfec3c92ce5d8ce23b7321c88fd78fd69f0eca844d738866d7b
-          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s InTempo.apk)" --arg url "https://github.com/$repo/releases/download/$tag/InTempo.apk" '{schema:1,repo:"MDO-Tools",apps:[{name:"InTempo",package:"it.mdovideo.jarvis.store",version:"0.2.25-alpha",code:29,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"15 minuti di parcheggio prima degli appuntamenti con viaggio"}]}' > mdo-update.json
-          gh release create "$tag" InTempo.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "InTempo 0.2.25 Alpha" --notes "Arrivo previsto 15 minuti prima degli appuntamenti con viaggio. Timer parcheggio fino all’orario in calendario."
+          jq -n --arg signer "$signer" --arg sha "$sha" --argjson bytes "$(stat -c%s InTempo.apk)" --arg url "https://github.com/$repo/releases/download/$tag/InTempo.apk" '{schema:1,repo:"MDO-Tools",apps:[{name:"InTempo",package:"it.mdovideo.jarvis.store",version:"0.2.26-alpha",code:30,min:26,target:36,bytes:$bytes,sha256:$sha,signer:$signer,url:$url,notes:"HyperIsland completa anche in attesa della preparazione"}]}' > mdo-update.json
+          gh release create "$tag" InTempo.apk mdo-update.json -R "$repo" --target "$GITHUB_SHA" --latest --title "InTempo 0.2.26 Alpha" --notes "Inizia tra con timer grande, Partenza, Arrivo e Stop nella vista espansa Xiaomi Focus. Attesa silenziosa."
           curl -fsSL --retry 4 "https://github.com/$repo/releases/latest/download/mdo-update.json" -o live.json
           cmp live.json mdo-update.json
           cat live.json
