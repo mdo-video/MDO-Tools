@@ -165,7 +165,16 @@ public class Sync extends JobService {
    return;
   }
   if(!same)Timer.stop(c);
-  if(same&&!s.contains("manual"+e.key)&&!p.getBoolean("fallback",false)&&e.place.equals(p.getString("place",""))&&
+  String start=s.getString("start:"+e.cache(c),e.gps(c)?fix:"");
+  boolean unchanged=same&&!s.contains("manual"+e.key)&&e.place.equals(p.getString("place",""));
+  if(unchanged&&!start.isEmpty()&&(!p.contains("routeOrigin")||!p.contains("trafficAt")))
+   p.edit().putString("routeOrigin",start).apply();
+  if(unchanged&&p.contains("trafficAt")&&Traffic.eligible(c,p)&&
+     (fallback||start.isEmpty()||Traffic.nearby(start,p.getString("routeOrigin",""))&&s.getString("pin:"+e.cache(c),"").equals(p.getString("destination","")))){
+   p.edit().putString("title",e.title).putInt("prep",s.getInt("prep"+e.key,0)).apply();
+   Timer.show(c);return;
+  }
+  if(!p.contains("trafficAt")&&same&&!s.contains("manual"+e.key)&&!p.getBoolean("fallback",false)&&e.place.equals(p.getString("place",""))&&
      Plan.keepEstimate(p.getBoolean("started",false),p.getInt("travel",0),t,fallback)){
    p.edit().putString("title",e.title).putInt("prep",s.getInt("prep"+e.key,0)).apply();
    Timer.show(c);return;
@@ -174,6 +183,8 @@ public class Sync extends JobService {
   if(pin.isEmpty()&&!fallback&&!s.contains("manual"+e.key))pin=s.getString("pin:"+e.cache(c),"");
   SharedPreferences.Editor edit=p.edit().putString("destination",pin.isEmpty()?e.place:pin).putString("source",fallback?"Da verificare":e.place.isEmpty()?"Manuale":e.source(c)).putInt("meters",fallback||s.contains("manual"+e.key)?0:s.getInt("meters"+e.cache(c),0)).putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
     .putInt("prep",s.getInt("prep"+e.key,0)).putInt("travel",t).putBoolean("fallback",fallback);
+  if(!unchanged||p.contains("trafficAt"))Traffic.reset(edit);
+  edit.putString("routeOrigin",start);
   if(!same)edit.putLong("id",now);
   if(same&&unresolved(p)&&!fallback&&now<new Plan(e.at,t,0).leave)edit.putInt("phase",0);
   edit.apply();Timer.show(c);
@@ -215,7 +226,7 @@ public class Sync extends JobService {
    if(!gps.equals(fix)){
     fix=gps;generation=System.currentTimeMillis();
     SharedPreferences.Editor clear=s.edit();
-    for(String k:s.getAll().keySet())if(k.startsWith("pin:live:")||k.startsWith("live:")||k.startsWith("meterslive:")||k.startsWith("retry2:live:")||k.startsWith("retrylive:"))clear.remove(k);
+    for(String k:s.getAll().keySet())if(k.startsWith("start:live:")||k.startsWith("pin:live:")||k.startsWith("live:")||k.startsWith("meterslive:")||k.startsWith("retry2:live:")||k.startsWith("retrylive:"))clear.remove(k);
     clear.apply();
    }
    String home=s.getString("from","");
@@ -236,7 +247,7 @@ public class Sync extends JobService {
      if(!enabled(c)||!s.getBoolean("online",false)||!home.equals(s.getString("from",""))||!gps.isEmpty()&&!Origin.active(c)||!k.equals(e.cache(c)))break;
      double[] value=Route.estimate(a.get(0),b.get(0));
      if(s.getBoolean("online",false)&&k.equals(e.cache(c))){
-      s.edit().remove("ambiguous:"+e.key).putString("pin:"+k,Route.pin(b.get(0))).putInt(k,(int)value[0]).putInt("meters"+k,(int)Math.round(value[1]*1000)).apply();sync(c);
+      s.edit().remove("ambiguous:"+e.key).putString("start:"+k,Route.pin(a.get(0))).putString("pin:"+k,Route.pin(b.get(0))).putInt(k,(int)value[0]).putInt("meters"+k,(int)Math.round(value[1]*1000)).apply();sync(c);
      }
     }catch(Exception ignored){}
    }

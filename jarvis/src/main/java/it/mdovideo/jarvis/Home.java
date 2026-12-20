@@ -56,7 +56,7 @@ public class Home extends Activity {
   super.onCreate(bundle);
   Creators.migrate(this);routing=Sync.cfg(this);root=panel(false);root.setBackgroundColor(0xff090f11);
   root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft()+dp(16),i.getSystemWindowInsetTop()+dp(8),i.getSystemWindowInsetRight()+dp(16),i.getSystemWindowInsetBottom()+dp(8));return i;});
-  setContentView(root);render();
+  setContentView(root);if(bundle!=null&&bundle.getInt("page")==5)tab=5;render();
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
  }
  void go(int n){if(n!=1)agendaOffset=0;tab=n;render();}
@@ -67,7 +67,7 @@ public class Home extends Activity {
   text(bar,"  InTempo",25,WHITE,true).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
   TextView settings=text(bar," ⚙ ",26,MINT,false);settings.setContentDescription("Impostazioni");settings.setOnClickListener(v->go(3));
   scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));box=panel(false);box.setGravity(Gravity.TOP);scroll.addView(box);
-  if(tab==0)home();else if(tab==1)agenda();else if(tab==2)trip();else options();
+  if(tab==0)home();else if(tab==1)agenda();else if(tab==2)trip();else if(tab==4)new Lab(this);else if(tab==5)trafficPage();else options();
   LinearLayout nav=panel(true);nav.setBackground(bg(CARD,32));nav.setPadding(dp(4),0,dp(4),0);root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
   String[] names={"Home","Agenda","Viaggio"};
   for(int n=0;n<3;n++){int k=n;chip(nav,names[n],tab==n,()->go(k));}
@@ -152,7 +152,11 @@ public class Home extends Activity {
    }
   }
   if(!dest.isEmpty()){
-   if(p.getInt("meters",0)>0)text(l,"Stima OSRM senza traffico. Google Maps sceglie il percorso alla partenza.",14,GRAY,false);
+   if(p.getInt("meters",0)>0){
+    String error=p.getString("trafficError","");
+    String info=p.contains("trafficAt")?"TomTom · "+Timer.time(p.getLong("trafficAt",0))+" · soglia 2 min":"Stima OSRM senza traffico";
+    text(l,info+(error.isEmpty()?"":"\n"+error+" · stima mantenuta"),14,error.isEmpty()?GRAY:0xffffc179,false);
+   }
    String target=p.getString("destination",dest);
    chip(l,phase==3?"Naviga con Google Maps":"Percorso in Google Maps",false,()->Depart.launch(this,target,phase==3));
   }
@@ -380,8 +384,58 @@ public class Home extends Activity {
   try{AuthorMail.accept(this,com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));}
   catch(Exception e){AuthorMail.error(this,e);}
  }
+ @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("page",tab);}
+ void trafficLinks(){
+  LinearLayout row=panel(true);box.addView(row);
+  chip(row,"Traffico TomTom",false,()->go(5));chip(row,"Simulatore",true,()->go(4));
+ }
+ @Override public void onBackPressed(){if(tab==4||tab==5)go(2);else super.onBackPressed();}
+ void trafficPage(){
+  label("Traffico TomTom",26);
+  LinearLayout l=card();
+  boolean active=!Traffic.key(this).isEmpty();
+  text(l,active?"Attivo · TomTom Routing":"Da configurare",19,active?MINT:WHITE,true);
+  text(l,"InTempo invia a TomTom le coordinate di partenza e arrivo e l’ora di partenza. Controllo ogni 3 minuti nei 30 minuti prima della preparazione e durante la preparazione, quando Android lo consente. Variazioni da 2 minuti aggiornano il timer. Maps sceglie la strada alla partenza.",15,GRAY,false);
+  text(l,"Solo eventi automatici con percorso calcolato. Se il traffico manca resta l’ultima stima disponibile.",14,GRAY,false);
+  if(!routing.getBoolean("online",false))text(l,"Attiva il GPS o salva la partenza in Viaggio.",15,0xffffc179,true);
+  if(active){
+   SharedPreferences p=Timer.prefs(this);
+   text(l,p.contains("trafficAt")?"Ultima stima · "+date(p.getLong("trafficAt",0)):"In attesa di un percorso idoneo",15,WHITE,true);
+   if(!p.getString("trafficError","").isEmpty())text(l,p.getString("trafficError",""),15,RED,true);
+   chip(l,"Disattiva e rimuovi chiave",false,()->{Traffic.disable(this);runSync();go(5);});
+  }else{
+   text(l,"Usa il piano gratuito senza aggiungere una carta. Crea una chiave per Routing API, copiala e chiudi la scheda TomTom.",15,WHITE,false);
+   chip(l,"Apri il portale TomTom",false,()->{
+    Intent page=new Intent(Intent.ACTION_VIEW,Uri.parse("https://developer.tomtom.com/user/me/apps"));
+    Bundle extras=new Bundle();extras.putBinder("android.support.customtabs.extra.SESSION",null);
+    page.putExtras(extras);page.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR",CARD);
+    try{startActivity(page);}catch(ActivityNotFoundException ex){msg("Scheda web non disponibile");}
+   });
+   EditText key=new EditText(this);key.setSingleLine(true);key.setHint("Incolla la chiave TomTom");
+   key.setInputType(129);key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);key.setSaveEnabled(false);l.addView(key);
+   TextView result=text(l,"La chiave resta sul telefono. La verifica usa un percorso di esempio.",14,GRAY,false);
+   TextView verify=chip(l,"Verifica e attiva",true,()->{});
+   verify.setOnClickListener(v->{
+    String token=key.getText().toString().trim();
+    if(token.isEmpty()){key.setError("Inserisci la chiave");return;}
+    int seq=revision;verify.setEnabled(false);key.setEnabled(false);result.setText("Verifica in corso…");
+    new Thread(()->{
+     try{
+      Traffic.request(getApplicationContext(),token,"42.46,14.21","42.47,14.20",System.currentTimeMillis());
+      runOnUiThread(()->{
+       if(seq!=revision||isDestroyed()||isFinishing())return;
+       Traffic.settings(this).edit().putString("key",token).apply();key.setText("");runSync();go(5);
+      });
+     }catch(Exception ex){runOnUiThread(()->{result.setText(Traffic.error(ex));verify.setEnabled(true);key.setEnabled(true);});}
+    }).start();
+   });
+  }
+  int used=Traffic.settings(this).getInt("used-"+YearMonth.now(ZoneOffset.UTC),0);
+  text(l,"Richieste del mese su questo dispositivo · "+used+" / 15.000",13,GRAY,false);
+  button("Apri simulatore",()->go(4));
+ }
  void options(){
-  label("Impostazioni",26);
+  label("Impostazioni",26);trafficLinks();
   LinearLayout people=card();
   text(people,"Riconoscimento eventi",19,WHITE,true);
   boolean mail=AuthorMail.active(this);
@@ -435,7 +489,7 @@ public class Home extends Activity {
   button("Prova il timer · ultimi 15 minuti",this::demo);
  }
  void trip(){
-  label("Viaggio",28);
+  label("Viaggio",28);trafficLinks();
   if(selected!=null&&selected.at<=System.currentTimeMillis())selected=null;
   if(selected==null){end=0;place="";button("Scegli evento in Agenda",()->go(1));}
   else{end=selected.at;place=selected.place;title=selected.title;label(title+" · "+date(end),18);label(place,15);}
@@ -519,7 +573,7 @@ public class Home extends Activity {
     .setMessage("La partenza resta sul dispositivo. Anche in background per gli eventi inclusi, Android cerca gli indirizzi e invia le due coordinate al servizio OSRM di FOSSGIS, che registra le richieste. Puoi disattivare il calcolo cancellando la partenza salvata.")
     .setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,i)->{routing.edit().putString("from",from).putBoolean("online",true).apply();route();runSync();}).show();
   });
-  button("Dimentica partenza",()->{SharedPreferences.Editor editor=routing.edit().remove("from").putBoolean("online",Origin.active(this));for(String k:routing.getAll().keySet())if(k.startsWith("pin:route:")||k.startsWith("retry2:route:")||k.startsWith("route:")||k.startsWith("retryroute:")||k.startsWith("metersroute:"))editor.remove(k);editor.apply();runSync();origin.setText("");details.setText("Indirizzo rimosso");});
+  button("Dimentica partenza",()->{SharedPreferences.Editor editor=routing.edit().remove("from").putBoolean("online",Origin.active(this));for(String k:routing.getAll().keySet())if(k.startsWith("start:route:")||k.startsWith("pin:route:")||k.startsWith("retry2:route:")||k.startsWith("route:")||k.startsWith("retryroute:")||k.startsWith("metersroute:"))editor.remove(k);editor.apply();runSync();origin.setText("");details.setText("Indirizzo rimosso");});
   details=label("",15);details.setTextColor(0xff84e4cf);
   label("OSRM · © OpenStreetMap contributors · https://www.openstreetmap.org/copyright",12).setAutoLinkMask(1);
  }
@@ -562,9 +616,9 @@ public class Home extends Activity {
         (gps.isEmpty()?!home.equals(routing.getString("from","")):!Origin.active(app)))return;
        if(!gps.isEmpty()&&!gps.equals(Sync.fix)){Sync.fix=gps;Sync.generation=System.currentTimeMillis();}
        String cache=gps.isEmpty()?"route:"+home+"\n"+dest:"live:"+event+"@"+Sync.generation+"@"+dest;
-       routing.edit().remove("manual"+event).remove("ambiguous:"+event).putString("pin:"+cache,Route.pin(b)).putInt(cache,(int)result[0])
+       routing.edit().remove("manual"+event).remove("ambiguous:"+event).putString("start:"+cache,Route.pin(a)).putString("pin:"+cache,Route.pin(b)).putInt(cache,(int)result[0])
         .putInt("meters"+cache,(int)Math.round(result[1]*1000)).apply();
-       plan.edit().putString("destination",Route.pin(b)).putInt("travel",(int)result[0]).putInt("meters",(int)Math.round(result[1]*1000))
+       Traffic.reset(plan.edit()).putString("routeOrigin",Route.pin(a)).putString("destination",Route.pin(b)).putInt("travel",(int)result[0]).putInt("meters",(int)Math.round(result[1]*1000))
          .putString("source",gps.isEmpty()?"Indirizzo salvato":"GPS").putBoolean("fallback",false).putInt("phase",0).apply();
        Timer.show(app);
       }

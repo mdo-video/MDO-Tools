@@ -54,7 +54,11 @@ class Plan {
  final long appointment,arrival,leave,wake;
  int displayPhase(int phase,long now){return phase==3&&arrival<appointment&&now>=arrival?4:phase;}
  Plan(long end,int travel,int prep){
-  appointment=end; arrival=end-(travel>0?PARKING*MIN:0); leave=arrival-travel*MIN;
+  this(end,travel,prep,PARKING);
+ }
+ static int adjusted(int previous,int suggested){return Math.abs(previous-suggested)>=2?suggested:previous;}
+ Plan(long end,int travel,int prep,int parking){
+  appointment=end; arrival=end-(travel>0?parking*MIN:0); leave=arrival-travel*MIN;
   int hour=Instant.ofEpochMilli(leave).atZone(ZoneId.systemDefault()).getHour();
   // Select by local departure time, including the night interval across midnight.
   int automatic=hour<4||hour>=15?30:hour<8?90:50;

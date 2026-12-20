@@ -3,6 +3,12 @@ import java.time.*;
 class Test {
  public static void main(String[] args){
   long t=LocalDate.now().atTime(8,0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+  if(Plan.adjusted(36,37)!=36||Plan.adjusted(36,35)!=36||Plan.adjusted(36,38)!=38||Plan.adjusted(36,26)!=26)throw new AssertionError();
+  for(int delay=-35;delay<=120;delay++)for(int park:new int[]{0,15,60}){
+   int minutes=Plan.adjusted(36,36+delay);
+   Plan test=new Plan(t,minutes,50,park);
+   if(test.arrival!=t-park*Plan.MIN||test.leave!=t-(park+minutes)*Plan.MIN||test.wake!=test.leave-50*Plan.MIN)throw new AssertionError();
+  }
   if(!Plan.gaia("10:30 visita")||Plan.gaia("Matrimonio Marco")||!Plan.gaia("Riunione 9.00"))throw new AssertionError();
   if(!Plan.red(900000)||Plan.red(900001)||!Plan.caption(2,1).equals("Parti tra")||!Plan.caption(3,10).equals("Arrivo tra"))throw new AssertionError();
   for(long left:new long[]{900000,819000,54000,1000}){

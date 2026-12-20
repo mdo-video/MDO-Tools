@@ -19,6 +19,7 @@ public class Timer extends BroadcastReceiver {
   PendingResult pending=goAsync();
   new Thread(()->{
    try{
+    if("traffic".equals(key)){Traffic.update(c.getApplicationContext());return;}
     if("island".equals(key)){synchronized(Sync.class){prefs(c).edit().remove("islandNext").apply();refreshIsland(c);}}
     else if(key!=null&&key.startsWith("next"))advance(c,key);
     else{
@@ -100,6 +101,7 @@ public class Timer extends BroadcastReceiver {
   }
  }
  static void stop(Context c){
+  Traffic.cancel(c);
   cancelIsland(c);
   prefs(c).edit().clear().apply();
   c.getSystemService(AlarmManager.class).cancel(action(c,"tick"));
@@ -171,6 +173,7 @@ public class Timer extends BroadcastReceiver {
    if(now<plan.appointment)Depart.auto(p.getLong("id",0));
   }
   AlarmManager am=c.getSystemService(AlarmManager.class);
+  Traffic.schedule(c);
   PendingIntent tick=action(c,"tick");
   am.cancel(tick);
   boolean waiting=plan.waiting(phase,now);
