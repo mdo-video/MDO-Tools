@@ -141,7 +141,7 @@ public class Timer extends BroadcastReceiver {
   NotificationManager n=c.getSystemService(NotificationManager.class);
   if(!n.areNotificationsEnabled())return;
   String title=Plan.island(2,left);
-  Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+  Notification.Builder b=new Notification.Builder(c,"trip").setSmallIcon(R.drawable.ic_intempo_status)
    .setOnlyAlertOnce(true).setContentTitle(title).setContentText("Timer di 60 secondi").setOngoing(true)
    .setWhen(end).setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
    .setTimeoutAfter(left).setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
@@ -211,7 +211,7 @@ public class Timer extends BroadcastReceiver {
   boolean custom=large||locked;
   String title=large?Plan.caption(phase,target-now):interactive?Plan.island(phase,target-now):Plan.ambient(phase,target-now);
   String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase>=3?"Appuntamento "+time(plan.appointment):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
-  Notification.Builder b=new Notification.Builder(c,lead?"lead":"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+  Notification.Builder b=new Notification.Builder(c,lead?"lead":"trip").setSmallIcon(R.drawable.ic_intempo_status)
    .setColor(red?0xffff515b:0xff83e8c1).setContentTitle(title).setContentText(detail).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
    .setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!late)
