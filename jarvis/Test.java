@@ -5,6 +5,12 @@ class Test {
   long t=LocalDate.now().atTime(8,0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
   if(!Plan.gaia("10:30 visita")||Plan.gaia("Matrimonio Marco")||!Plan.gaia("Riunione 9.00"))throw new AssertionError();
   if(!Plan.red(900000)||Plan.red(900001)||!Plan.caption(2,1).equals("Parti tra")||!Plan.caption(3,10).equals("Arrivo tra"))throw new AssertionError();
+  for(long left:new long[]{900000,819000,54000,1000}){
+   if(!Plan.expandedColor(true,left,true).equals("#FF515B")||
+      !Plan.expandedColor(true,left-700,true).equals("#00000000")||
+      !Plan.expandedColor(true,left-700,false).equals("#FF515B")||
+      !Plan.expandedColor(false,left-700,true).equals("#87F1C0"))throw new AssertionError();
+  }
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();

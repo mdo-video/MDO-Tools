@@ -45,7 +45,7 @@ final class Xiaomi {
    Bundle controls=new Bundle();
    if(allowed()&&note.actions!=null&&note.actions.length>0&&note.actions[0].actionIntent!=null){
     String stopKey="miui.focus.action_stop";
-    String tint=urgent?"#FF515B":"#87F1C0";
+    String tint=Plan.expandedColor(urgent,left,android.animation.ValueAnimator.areAnimatorsEnabled());
     String stage=Plan.expandedStage(phase,left);
     JSONObject clock=new JSONObject().put("type",1).put("title",digits)
       .put("subContent",stage).put("colorTitle",tint).put("colorTitleDark",tint);

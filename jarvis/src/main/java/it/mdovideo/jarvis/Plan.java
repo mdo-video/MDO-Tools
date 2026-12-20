@@ -35,6 +35,9 @@ class Plan {
   if(!urgent)return "#FFFFFF";
   return bright(left,animate)?"#FF515B":"#000000";
  }
+ static String expandedColor(boolean urgent,long left,boolean animate){
+  return !urgent?"#87F1C0":bright(left,animate)?"#FF515B":"#00000000";
+ }
  static boolean bright(long left,boolean animate){
   return !animate||Math.floorMod(left-1,1000L)>=300;
  }

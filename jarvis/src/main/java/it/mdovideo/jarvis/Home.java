@@ -140,7 +140,7 @@ public class Home extends Activity {
   long span=ph==4?plan.appointment-plan.arrival:ph==3?plan.arrival-plan.leave:plan.leave-plan.wake;
   progress.setProgress(waiting?0:(int)Math.max(0,Math.min(1000,left*1000/Math.max(1,span))));
   if(urgent&&pulse==null&&android.animation.ValueAnimator.areAnimatorsEnabled()){
-   pulse=android.animation.ObjectAnimator.ofFloat(clock,"alpha",1,.53f,1);pulse.setDuration(1450);pulse.setRepeatCount(-1);pulse.start();
+   pulse=android.animation.ObjectAnimator.ofFloat(clock,"alpha",1f,0f);pulse.setInterpolator(x->x<.7f?0f:1f);pulse.setDuration(1000);pulse.setRepeatCount(-1);pulse.start();
   }else if(!urgent&&pulse!=null){pulse.cancel();pulse=null;clock.setAlpha(1);}
  }
  void runSync(){

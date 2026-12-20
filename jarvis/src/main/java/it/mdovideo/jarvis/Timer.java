@@ -52,7 +52,7 @@ public class Timer extends BroadcastReceiver {
     ui.removeCallbacksAndMessages(tag);
     worker.execute(()->{synchronized(Sync.class){refreshIsland(app);}});
    }};
-   IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_SCREEN_OFF);
+   IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_USER_PRESENT);
    if(Build.VERSION.SDK_INT>=33)app.registerReceiver(screen,filter,Context.RECEIVER_NOT_EXPORTED);else app.registerReceiver(screen,filter);
   }else if(!active&&screen!=null){app.unregisterReceiver(screen);screen=null;}
  }
@@ -207,6 +207,8 @@ public class Timer extends BroadcastReceiver {
   boolean red=!lead&&Plan.red(target-now);
   boolean large=!lead&&Sync.cfg(c).getBoolean("large",false);
   boolean interactive=c.getSystemService(PowerManager.class).isInteractive();
+  boolean locked=interactive&&c.getSystemService(KeyguardManager.class).isKeyguardLocked();
+  boolean custom=large||locked;
   String title=large?Plan.caption(phase,target-now):interactive?Plan.island(phase,target-now):Plan.ambient(phase,target-now);
   String detail=(p.getBoolean("fallback",false)&&phase<3?"Stima provvisoria · ":"")+p.getString("title","")+" · "+(phase>=3?"Appuntamento "+time(plan.appointment):"Partenza "+time(plan.leave)+" · Arrivo "+time(plan.arrival));
   Notification.Builder b=new Notification.Builder(c,lead?"lead":"trip").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
@@ -214,46 +216,50 @@ public class Timer extends BroadcastReceiver {
    .setContentIntent(PendingIntent.getActivity(c,1,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE))
    .setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!late)
    .setOnlyAlertOnce(refresh||started);
+  PendingIntent stop=action(c,"next"+actionPhase+"-"+p.getLong("id",0)+"-3");
   if(lead)b.setTimeoutAfter(target-now).setOnlyAlertOnce(true);
   {
    long id=p.getLong("id",0);
-   b.addAction(0,"Stop",action(c,"next"+actionPhase+"-"+id+"-3"));
+   if(!custom)b.addAction(0,"Stop",stop);
    if(phase==3&&!p.getString("place","").isEmpty()){
     b.setContentIntent(PendingIntent.getActivity(c,2,new Intent(c,Depart.class).setAction("maps-"+id),PendingIntent.FLAG_IMMUTABLE));
     b.setContentText("Tocca per aprire Maps · "+detail);
    }
   }
-  if(large){
-   cancelIsland(c);
+  if(custom){
+   if(large)cancelIsland(c);
    b.setUsesChronometer(false).setShowWhen(false).setStyle(new Notification.DecoratedCustomViewStyle())
-    .setCustomContentView(layout(c,R.layout.compact,p,plan,phase,target,now))
-    .setCustomHeadsUpContentView(layout(c,R.layout.popup,p,plan,phase,target,now))
-    .setCustomBigContentView(layout(c,R.layout.countdown,p,plan,phase,target,now));
+    .setCustomContentView(layout(c,R.layout.compact,p,plan,phase,target,now,stop,large))
+    .setCustomHeadsUpContentView(layout(c,R.layout.popup,p,plan,phase,target,now,stop,large))
+    .setCustomBigContentView(layout(c,R.layout.countdown,p,plan,phase,target,now,stop,large));
   }else if(Build.VERSION.SDK_INT>=36){Bundle extras=new Bundle();extras.putBoolean("android.requestPromotedOngoing",true);b.addExtras(extras);}
   if(!refresh){previewId++;nm.cancel(11);}
   Notification note=b.build();
-  if(!large&&interactive){
+  if(!custom&&interactive){
    String schedule=time(plan.leave);
    Xiaomi.apply(c,note,title,schedule,time(plan.arrival),phase,target-now,red);
   }
   nm.notify(lead?12:10,note);
-  if(!large)islandUpdates(c,now,target,refresh,interactive,red&&Xiaomi.allowed()&&android.animation.ValueAnimator.areAnimatorsEnabled());
+  if(!large)islandUpdates(c,now,target,refresh,interactive,red&&(locked||Xiaomi.allowed())&&android.animation.ValueAnimator.areAnimatorsEnabled());
  }
- static android.widget.RemoteViews layout(Context c,int resource,SharedPreferences p,Plan plan,int phase,long target,long now){
+ static android.widget.RemoteViews layout(Context c,int resource,SharedPreferences p,Plan plan,int phase,long target,long now,PendingIntent stop,boolean large){
   android.widget.RemoteViews rv=new android.widget.RemoteViews(c.getPackageName(),resource);
-  boolean red=Plan.red(target-now),blink=red&&android.animation.ValueAnimator.areAnimatorsEnabled();
-  boolean trip=phase>=3;
-  String caption=Plan.caption(phase,target-now);
-  String times=trip?"Entro "+time(target):"Parti "+time(plan.leave);
-  if(resource!=R.layout.compact)times=trip?"Entro le "+time(target):times+"\nArrivo "+time(plan.arrival);
-  if(resource==R.layout.countdown)rv.setTextViewText(R.id.event_name,p.getString("title",""));
-  rv.setTextViewText(R.id.info,caption);
-  rv.setTextViewText(R.id.times,times);
+  boolean red=phase>=0&&Plan.red(target-now);
+  boolean animate=android.animation.ValueAnimator.areAnimatorsEnabled();
+  boolean blink=large&&red&&animate;
+  rv.setOnClickPendingIntent(R.id.timer_stop,stop);
+  rv.setTextViewText(R.id.info,Plan.expandedStage(phase,target-now));
+  if(resource==R.layout.countdown){
+   rv.setTextViewText(R.id.event_name,(p.getBoolean("fallback",false)?"Stima provvisoria · ":"")+p.getString("title",""));
+   rv.setTextViewText(R.id.departure,time(plan.leave));
+   rv.setTextViewText(R.id.arrival,time(plan.arrival));
+  }else rv.setTextViewText(R.id.times,time(plan.leave)+" → "+time(plan.arrival));
   rv.setViewVisibility(R.id.remaining,blink?8:0);
   rv.setViewVisibility(R.id.flash,blink?0:8);
+  int tint=android.graphics.Color.parseColor(Plan.expandedColor(red,target-now,!large&&animate));
   long base=SystemClock.elapsedRealtime()+target-now;
   for(int id:new int[]{R.id.remaining,R.id.bright,R.id.dim}){
-   rv.setTextColor(id,red?(id==R.id.dim?0xffbe444c:0xffff575e):0xff87f1c0);
+   rv.setTextColor(id,id==R.id.dim?0:tint);
    rv.setChronometerCountDown(id,now<target);
    rv.setChronometer(id,base,null,true);
   }
