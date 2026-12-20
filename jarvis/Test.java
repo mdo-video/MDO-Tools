@@ -19,7 +19,13 @@ class Test {
    if(!Plan.ambient(0,m*Plan.MIN).equals(expected)||!Plan.ambient(1,(m-1)*Plan.MIN+1).equals(expected))throw new AssertionError();
   }
   if(!Plan.ambient(-1,1453000).equals("Inizia tra 25 minuti")||!Plan.ambient(3,900000).equals("Arrivo tra 15 minuti")||!Plan.ambient(2,60000).equals("Parti tra 1 minuto")||!Plan.ambient(2,-61000).equals("Ritardo di 1 minuto")||!Plan.ambient(1,0).equals("Parti ora"))throw new AssertionError();
-  if(!Plan.island(2,650000).equals("Parti tra 10:50")||Plan.bright(650000,true)==Plan.bright(649000,true)||!Plan.bright(650000,false)||Plan.bright(650000,true)!=Plan.bright(649001,true))throw new AssertionError();
+  if(!Plan.island(2,650000).equals("Parti tra 10:50")||Plan.bright(650000,true)==Plan.bright(649250,true)||!Plan.bright(650000,false)||Plan.bright(650000,true)!=Plan.bright(649350,true))throw new AssertionError();
+  for(int second=900;second>0;second--){
+   long ms=second*1000L;
+   if(!Plan.islandColor(true,ms,true).equals("#FF515B")||!Plan.islandColor(true,ms-720,true).equals("#000000")||Plan.frameDelay(ms,true)!=720||Plan.frameDelay(ms-720,true)!=300||
+      !Plan.islandColor(true,ms,false).equals("#FF515B")||
+      !Plan.islandColor(false,ms,true).equals("#FFFFFF"))throw new AssertionError();
+  }
   Plan p=new Plan(t,60,40);
   if(p.lead(p.wake-1800001)||!p.lead(p.wake-1800000)||!p.lead(p.wake-1)||p.lead(p.wake)||p.target(-1)!=p.wake||!Plan.island(-1,1453000).equals("Inizia tra 24:13"))throw new AssertionError();
   if(p.departing(0,p.leave-1)||!p.departing(0,p.leave)||p.departing(3,p.arrival+1))throw new AssertionError();

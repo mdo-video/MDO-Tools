@@ -30,9 +30,9 @@ final class Xiaomi {
    int split=title.lastIndexOf(' ');
    if(split<1)return;
    String label=title.substring(0,split),digits=title.substring(split+1);
-   String color=urgent?(Plan.bright(left,android.animation.ValueAnimator.areAnimatorsEnabled())?"#FF515B":"#CD2737"):"#FFFFFF";
-   JSONObject a=new JSONObject().put("title",label).put("useHighLight",urgent).put("showHighlightColor",urgent).put("narrowFont",true);
-   JSONObject b=new JSONObject().put("title",digits).put("useHighLight",urgent).put("showHighlightColor",urgent).put("narrowFont",true);
+   String color=Plan.islandColor(urgent,left,android.animation.ValueAnimator.areAnimatorsEnabled());
+   JSONObject a=new JSONObject().put("title",label).put("useHighLight",urgent).put("showHighlightColor",urgent).put("narrowFont",false);
+   JSONObject b=new JSONObject().put("title",digits).put("useHighLight",urgent).put("showHighlightColor",urgent).put("narrowFont",false);
    JSONObject big=new JSONObject().put("imageTextInfoLeft",new JSONObject().put("type",1).put("textInfo",a)).put("textInfo",b);
    String key="miui.focus.pic_timer";
    JSONObject small=new JSONObject().put("picInfo",new JSONObject().put("type",1).put("pic",key));

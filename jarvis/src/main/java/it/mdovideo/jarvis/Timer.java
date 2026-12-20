@@ -74,12 +74,12 @@ public class Timer extends BroadcastReceiver {
   }
   display(c,p,plan,p.getInt("phase",0),now,true,true);
  }
- static void islandUpdates(Context c,long now,long target,boolean refresh,boolean interactive){
+ static void islandUpdates(Context c,long now,long target,boolean refresh,boolean interactive,boolean blink){
   Context app=c.getApplicationContext();
   screenWatch(app,true);
   ui.removeCallbacksAndMessages(tag);
   // Uptime callbacks pause in suspend. RTC below is a non-waking fallback.
-  long delay=Plan.nextUpdate(target-now,interactive);
+  long delay=interactive?Plan.frameDelay(target-now,blink):Plan.nextUpdate(target-now,false);
   ui.postAtTime(()->worker.execute(()->{synchronized(Sync.class){refreshIsland(app);}}),tag,SystemClock.uptimeMillis()+delay);
   AlarmManager am=app.getSystemService(AlarmManager.class);
   PendingIntent old=PendingIntent.getBroadcast(app,0,new Intent(app,Timer.class).setAction("island"),PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE);
@@ -149,7 +149,7 @@ public class Timer extends BroadcastReceiver {
   Notification note=b.build();
   Xiaomi.apply(c,note,title,"Prova di 60 secondi",2,left,true);
   n.notify(11,note);
-  ui.postDelayed(()->worker.execute(()->previewFrame(c,id,end)),Plan.nextUpdate(left,true));
+  ui.postDelayed(()->worker.execute(()->previewFrame(c,id,end)),Plan.frameDelay(left,Xiaomi.allowed()&&android.animation.ValueAnimator.areAnimatorsEnabled()));
   }
  }
  static void show(Context c){
@@ -226,7 +226,7 @@ public class Timer extends BroadcastReceiver {
   Notification note=b.build();
   if(!large&&interactive)Xiaomi.apply(c,note,title,detail,phase,target-now,red);
   nm.notify(lead?12:10,note);
-  if(!large)islandUpdates(c,now,target,refresh,interactive);
+  if(!large)islandUpdates(c,now,target,refresh,interactive,red&&Xiaomi.allowed()&&android.animation.ValueAnimator.areAnimatorsEnabled());
  }
  static android.widget.RemoteViews layout(Context c,int resource,SharedPreferences p,Plan plan,int phase,long target,long now){
   android.widget.RemoteViews rv=new android.widget.RemoteViews(c.getPackageName(),resource);
