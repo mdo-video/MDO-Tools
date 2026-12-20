@@ -125,6 +125,10 @@ class Plan {
  }
  static boolean eligible(long at,long now,boolean done,boolean excluded,boolean include){return at>now&&!done&&(!excluded||include);}
  boolean departing(int phase,long now){return phase!=3&&now>=leave;}
+ static boolean retainCurrent(long earliest,long current,int phase,boolean started,boolean provisional){
+  // Keep a confirmed drive. During preparation only break ties for the current event.
+  return phase==3&&!provisional||earliest==current&&(started||phase>0);
+ }
  static boolean keepEstimate(boolean started,int previous,int current,boolean missing){
   return missing||started&&current<=previous+5;
  }

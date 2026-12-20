@@ -59,6 +59,13 @@ class Test {
       !Plan.island(phase,1617000).equals(label+" 26:57")||
       !Plan.ambient(phase,1617000).equals(label+" 27 minuti"))throw new AssertionError(label);
   }
+  long earlier=t+60*Plan.MIN,later=t+90*Plan.MIN;
+  if(Plan.retainCurrent(earlier,later,0,true,false)||
+     Plan.retainCurrent(earlier,later,3,true,true)||
+     !Plan.retainCurrent(earlier,later,3,true,false)||
+     !Plan.retainCurrent(earlier,earlier,0,true,false)||
+     !Plan.scheduled(earlier,t,false,"Francavilla al Mare",false,0))
+    throw new AssertionError("Earlier calendar insertion");
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();

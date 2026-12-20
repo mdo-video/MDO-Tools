@@ -12,7 +12,38 @@ public class Sync extends JobService {
  static final ExecutorService pool=Executors.newSingleThreadExecutor();
  static SharedPreferences cfg(Context c){return c.getSharedPreferences("routing",0);}
  static boolean enabled(Context c){return cfg(c).getBoolean("auto",false)&&c.checkSelfPermission("android.permission.READ_CALENDAR")==0;}
+ static final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+ static final java.util.concurrent.atomic.AtomicLong agendaVersion=new java.util.concurrent.atomic.AtomicLong();
+ static android.database.ContentObserver observer;
+ static volatile boolean visible;
+ static final java.util.concurrent.atomic.AtomicBoolean queued=new java.util.concurrent.atomic.AtomicBoolean();
+ static synchronized void observe(Context c){
+  Context app=c.getApplicationContext();
+  if(!enabled(app)){
+   if(observer!=null)app.getContentResolver().unregisterContentObserver(observer);
+   observer=null;return;
+  }
+  if(observer!=null)return;
+  android.database.ContentObserver listener=new android.database.ContentObserver(main){
+   final Runnable changed=()->{
+    if(!enabled(app))return;
+    agendaVersion.incrementAndGet();
+    // Display local changes independently of any GPS/network work already in progress.
+    Timer.worker.execute(()->sync(app,true));
+    if(queued.compareAndSet(false,true))pool.execute(()->{
+     queued.set(false);
+     if(enabled(app))refresh(app,!visible,true);
+    });
+   };
+   @Override public void onChange(boolean self){
+    main.removeCallbacks(changed);main.postDelayed(changed,300);
+   }
+  };
+  try{app.getContentResolver().registerContentObserver(CalendarContract.CONTENT_URI,true,listener);observer=listener;}
+  catch(SecurityException ignored){}
+ }
  static void jobs(Context c){
+  observe(c);
   JobScheduler js=c.getSystemService(JobScheduler.class);
   if(!enabled(c)){js.cancel(41);js.cancel(42);return;}
   ComponentName n=new ComponentName(c,Sync.class);
@@ -21,10 +52,13 @@ public class Sync extends JobService {
  }
  static void watch(Context c){
   if(enabled(c))c.getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(42,new ComponentName(c,Sync.class))
-   .addTriggerContentUri(new JobInfo.TriggerContentUri(CalendarContract.CONTENT_URI,1)).setTriggerContentUpdateDelay(3000).setTriggerContentMaxDelay(15000).build());
+   .addTriggerContentUri(new JobInfo.TriggerContentUri(CalendarContract.CONTENT_URI,1)).setTriggerContentUpdateDelay(600).setTriggerContentMaxDelay(2000).build());
  }
  public boolean onStartJob(JobParameters params){
-  pool.execute(()->{try{refresh(this,true);}finally{jobFinished(params,false);if(params.getJobId()==42)watch(this);}});return true;
+  observe(this);
+  boolean changed=params.getJobId()==42;
+  if(changed){agendaVersion.incrementAndGet();Timer.worker.execute(()->sync(getApplicationContext(),true));}
+  pool.execute(()->{try{refresh(getApplicationContext(),!visible,changed);}finally{jobFinished(params,false);if(changed)watch(this);}});return true;
  }
  public boolean onStopJob(JobParameters params){return true;}
  static volatile long generation;
@@ -73,7 +107,8 @@ public class Sync extends JobService {
   }
   list.sort(Comparator.comparingLong(e->e.at));return list;
  }
- static synchronized void sync(Context c){
+ static void sync(Context c){sync(c,false);}
+ static synchronized void sync(Context c,boolean localOnly){
   SharedPreferences p=Timer.prefs(c),s=cfg(c);long now=System.currentTimeMillis();
   String current=p.getString("event",p.getString("manualEvent",""));
   if(!current.isEmpty()&&s.getInt("agenda:"+current,0)<0)Timer.stop(c);
@@ -87,17 +122,20 @@ public class Sync extends JobService {
   Event first=null;
   for(Event e:events)if(e.ok()){
    if(first==null)first=e;
-   if(e.key.equals(old)&&(p.getInt("phase",0)>0||p.getBoolean("started",false))){first=e;break;}
+   if(e.key.equals(old)&&Plan.retainCurrent(first.at,e.at,p.getInt("phase",0),p.getBoolean("started",false),unresolved(p))){first=e;break;}
   }
   if(first==null){Timer.stop(c);return;}
   Event e=first;boolean same=old.equals(e.key);
   if(same&&p.getInt("phase",0)==3&&!unresolved(p)){Timer.show(c);return;}
-  if(!same)Timer.stop(c);
   int t=e.duration(c); boolean fallback=t<0;
   if(fallback&&e.place.isEmpty()){t=0;fallback=false;}
   if(fallback)t=s.getInt("fallback",60);
+  // Don't start navigation from a guessed 60-minute trip while a route is being fetched.
+  if(localOnly&&fallback&&s.getBoolean("online",false)&&now>=new Plan(e.at,t,0).leave)return;
+  if(!same)Timer.stop(c);
   if(same&&!s.contains("manual"+e.key)&&!p.getBoolean("fallback",false)&&e.place.equals(p.getString("place",""))&&
      Plan.keepEstimate(p.getBoolean("started",false),p.getInt("travel",0),t,fallback)){
+   p.edit().putString("title",e.title).putInt("prep",s.getInt("prep"+e.key,0)).apply();
    Timer.show(c);return;
   }
   String pin=Plan.point(e.place);
@@ -122,7 +160,14 @@ public class Sync extends JobService {
   return true;
  }
  static void refresh(Context c,boolean job){
-  try{AuthorMail.refresh(c);routes(c,job);}finally{sync(c);}
+  refresh(c,job,false);
+ }
+ static void refresh(Context c,boolean job,boolean changed){
+  try{
+   AuthorMail.refresh(c,changed);
+   if(changed)sync(c,true);
+   routes(c,job);
+  }finally{sync(c);agendaVersion.incrementAndGet();}
  }
  static void routes(Context c){routes(c,false);}
  static void routes(Context c,boolean job){

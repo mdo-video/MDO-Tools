@@ -147,7 +147,9 @@ public class Home extends Activity {
  }
  void runSync(){
   Context app=getApplicationContext();
-  Sync.jobs(app);Sync.pool.execute(()->{Sync.refresh(app,false);});
+  Sync.jobs(app);
+  Timer.worker.execute(()->Sync.sync(app,true));
+  Sync.pool.execute(()->Sync.refresh(app,false,true));
  }
  void demo(){
   if(Timer.prefs(this).contains("end")){msg("C'è già un appuntamento attivo");return;}
@@ -155,6 +157,7 @@ public class Home extends Activity {
  }
  int agendaOffset;
  String agendaStamp="";
+ long agendaVersion;
  long agendaNext;
  void wide(View v){v.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));}
  TextView link(LinearLayout row,String name,Runnable action){
@@ -188,7 +191,7 @@ public class Home extends Activity {
   agendaSwitch(system,"Agenda automatica",auto,on->{routing.edit().putBoolean("auto",on).apply();agendaChanged();});
   if(auto)text(box,AuthorMail.active(this)?"GM Calendar · "+AuthorMail.status(this):"Attivazione automatica per eventi con posizione",13,GRAY,false);
   if(!auto)text(box,"Attiva l’automazione per avviare i timer degli eventi selezionati.",14,GRAY,false);
-  agendaStamp=state();agendaNext=Long.MAX_VALUE;
+  agendaVersion=Sync.agendaVersion.get();agendaStamp=state();agendaNext=Long.MAX_VALUE;
   int seq=revision;
   new Thread(()->{
    try{
@@ -258,9 +261,6 @@ public class Home extends Activity {
  }
  void agendaChanged(){
   agendaOffset=scroll.getScrollY();
-  Context app=getApplicationContext();
-  // Reconcile before waiting for a GPS fix or a queued network lookup.
-  Timer.worker.execute(()->Sync.sync(app));
   runSync();go(1);
  }
  void toggleEvent(Sync.Event e,boolean include){
@@ -424,12 +424,12 @@ public class Home extends Activity {
  final Runnable update=new Runnable(){public void run(){
   if(tab==3&&liveStatus!=null&&liveStatus.isAttachedToWindow())liveStatus.setText(Timer.status(Home.this)+Xiaomi.status());
   if(tab==1&&checkSelfPermission("android.permission.READ_CALENDAR")==0&&
-     (!agendaStamp.equals(state())||System.currentTimeMillis()>=agendaNext))refreshAgenda();
+     (agendaVersion!=Sync.agendaVersion.get()||!agendaStamp.equals(state())||System.currentTimeMillis()>=agendaNext))refreshAgenda();
   if(tab==0){if(!state().equals(stamp))render();else tick();}
   h.postDelayed(this,1000);
  }};
- public void onResume(){super.onResume();Depart.foreground=new java.lang.ref.WeakReference<>(this);runSync();update.run();}
- public void onPause(){if(Depart.foreground.get()==this)Depart.foreground.clear();h.removeCallbacks(update);super.onPause();}
+ public void onResume(){super.onResume();Sync.visible=true;Sync.agendaVersion.incrementAndGet();Depart.foreground=new java.lang.ref.WeakReference<>(this);runSync();update.run();}
+ public void onPause(){Sync.visible=false;if(Depart.foreground.get()==this)Depart.foreground.clear();h.removeCallbacks(update);super.onPause();}
  public void onRequestPermissionsResult(int code,String[] perms,int[] result){
   super.onRequestPermissionsResult(code,perms,result);
   if(code==71||code==72){if(code==71&&Origin.allowed(this))routing.edit().putBoolean("gps",true).putBoolean("online",true).apply();runSync();render();return;}

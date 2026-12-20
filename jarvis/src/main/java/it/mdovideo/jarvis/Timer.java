@@ -23,6 +23,12 @@ public class Timer extends BroadcastReceiver {
     else if(key!=null&&key.startsWith("next"))advance(c,key);
     else{
      Sync.jobs(c);
+     boolean rescan=Intent.ACTION_MY_PACKAGE_REPLACED.equals(key)||Intent.ACTION_BOOT_COMPLETED.equals(key);
+     if(rescan&&Sync.enabled(c)){
+      Context app=c.getApplicationContext();
+      Sync.sync(app,true);Sync.pool.execute(()->Sync.refresh(app,true,true));
+      return;
+     }
      if("tick".equals(key)&&prefs(c).getLong("end",0)>System.currentTimeMillis()){synchronized(Sync.class){show(c);}}
      else Sync.sync(c);
      if(Sync.unresolved(prefs(c)))Sync.pool.execute(()->Sync.refresh(c.getApplicationContext(),true));

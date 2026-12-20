@@ -73,10 +73,10 @@ final class AuthorMail {
    h.runOnUiThread(()->{if(!h.isDestroyed()){h.msg(status(c));h.render();}});
   });
  }
- static void refresh(Context c){
+ static void refresh(Context c,boolean changed){
   int seq;
   synchronized(AuthorMail.class){
-   if(!active(c)||!Sync.enabled(c)||android.os.SystemClock.elapsedRealtime()-last<30000)return;
+   if(!active(c)||!Sync.enabled(c)||android.os.SystemClock.elapsedRealtime()-last<(changed?0:30000))return;
    seq=epoch;
   }
   fetch(c,null,seq);
