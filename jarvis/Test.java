@@ -41,6 +41,12 @@ class Test {
      Plan.excluded("10:30 visita",Plan.mailRole("me@example.org","me@example.org"))||
      !Plan.excluded("Cena",Plan.mailRole("me@example.org",""))||
      !Plan.scheduled(t+1,t,false,"",true,1))throw new AssertionError("Email autore");
+  boolean guard=Plan.timeGuard("10:30 visita",true,"");
+  if(!guard||!Plan.timeGuard("Dentista Gaia 17.45",true,"")||
+     Plan.timeGuard("10:30 visita",false,"")||Plan.timeGuard("10:30 visita",true,"M")||
+     Plan.timeGuard("Visita",true,"")||
+     Plan.scheduled(t+1,t,false,"Roma",guard||Plan.excluded("10:30 visita","M"),0)||
+     !Plan.scheduled(t+1,t,false,"Roma",guard,1))throw new AssertionError("Email + orario");
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();

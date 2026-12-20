@@ -62,7 +62,9 @@ public class Sync extends JobService {
     if(byMail)e.reason=e.author.equals("?")?"Autore da verificare":e.author.equals("M")?"Email personale":"Email di un altro autore";
     boolean outside=s.getBoolean("gm",true)&&!gm;
     boolean other=outside&&single.isEmpty();
-    e.excluded=Plan.excluded(e.title,e.author)||other;
+    boolean guarded=Plan.timeGuard(e.title,filter,single);
+    if(guarded)e.reason="Orario nel titolo";
+    e.excluded=guarded||Plan.excluded(e.title,e.author)||other;
     if(e.choice!=0)e.reason="Scelta manuale";
     else if(e.place.isEmpty())e.reason="Senza posizione";
     else if(other)e.reason="Altro calendario";

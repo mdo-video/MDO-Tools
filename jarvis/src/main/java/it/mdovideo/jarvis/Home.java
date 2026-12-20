@@ -349,7 +349,8 @@ public class Home extends Activity {
   if(mail)chip(people,"Disattiva filtro email",false,()->AuthorMail.disconnect(this));
   if(!mail)text(people,"In Agenda tocca il nome per assegnare un evento. Marco ed Entrambi seguono il filtro posizione. Gaia e Ignora escludono il timer. L’interruttore vale per la singola data. Le scelte restano su questo dispositivo.",15,GRAY,false);
   boolean filter=routing.getBoolean("timeFilter",true);
-  if(!mail)chip(people,filter?"Orario nel titolo → Gaia · attivo":"Orario nel titolo → Gaia · disattivo",filter,()->{routing.edit().putBoolean("timeFilter",!filter).apply();runSync();render();});
+  if(mail)text(people,"Il filtro orario vale anche per gli eventi creati da te. Puoi includere una singola data in Agenda.",14,GRAY,false);
+  chip(people,filter?"Escludi orari nel titolo · attivo":"Escludi orari nel titolo · disattivo",filter,()->{routing.edit().putBoolean("timeFilter",!filter).apply();runSync();render();});
   if(!mail)chip(people,"Regole salvate · "+rules().size(),false,this::manage);
   LinearLayout l=card();
   text(l,"Agenda automatica",20,WHITE,true);

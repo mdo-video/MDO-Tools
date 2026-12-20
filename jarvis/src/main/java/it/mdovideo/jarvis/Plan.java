@@ -55,6 +55,7 @@ class Plan {
   if(email==null||email.indexOf('@')<1||email.endsWith("@group.calendar.google.com"))return "?";
   return email.trim().equalsIgnoreCase(account.trim())?"M":"O";
  }
+ static boolean timeGuard(String title,boolean enabled,String single){return enabled&&single.isEmpty()&&gaia(title);}
  static boolean excluded(String title,String author){return "O".equals(author)||"?".equals(author)||"G".equals(author)||"X".equals(author)||author.isEmpty()&&gaia(title);}
  static String normalized(String title){
   return title.toLowerCase(java.util.Locale.ITALY).replaceAll("\\b(?:[01]?\\d|2[0-3])[:.][0-5]\\d\\b"," ").replaceAll("[\\s\\p{Z}]+"," ").replaceAll("^[ :·–—-]+|[ :·–—-]+$","");
