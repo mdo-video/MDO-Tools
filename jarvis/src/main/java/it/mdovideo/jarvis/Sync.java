@@ -66,14 +66,35 @@ public class Sync extends JobService {
  static boolean goodOrigin(){return !fix.isEmpty()&&Origin.good(Origin.last);}
  static class Event{
   String author="",rule="",reason="",key,title,place,cal;long at,until;boolean excluded,done;int choice;
+  final List<String> movedStops=new ArrayList<>();
+  SharedPreferences.Editor clearStop(SharedPreferences.Editor editor){
+   for(String prior:movedStops)editor.remove("done"+prior);
+   return editor.remove("done"+key);
+  }
   int duration(Context c){SharedPreferences s=cfg(c);return s.getInt("manual"+key,s.getInt(cache(c),-1));}
   boolean gps(Context c){return Origin.active(c)&&goodOrigin()&&!cfg(c).contains("manual"+key);}
   String source(Context c){return cfg(c).contains("manual"+key)?"Manuale":gps(c)?"GPS":"Indirizzo salvato";}
   String cache(Context c){if(gps(c))return "live:"+key+"@"+generation+"@"+place;return "route:"+cfg(c).getString("from","")+"\n"+place;}
   boolean ok(){return Plan.scheduled(at,System.currentTimeMillis(),done,place,excluded,choice);}
  }
+ // Only transfer Stop for a standalone event. A series shares its event ID.
+ static boolean standalone(Context c,long id){
+  try(Cursor data=c.getContentResolver().query(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI,id),
+      new String[]{CalendarContract.Events.RRULE,CalendarContract.Events.RDATE,CalendarContract.Events.ORIGINAL_ID,CalendarContract.Events.ORIGINAL_INSTANCE_TIME},null,null,null)){
+   if(data==null||!data.moveToFirst())return false;
+   for(int i=0;i<4;i++)if(!data.isNull(i)&&!data.getString(i).isEmpty())return false;
+   return true;
+  }catch(RuntimeException ignored){return false;}
+ }
  static List<Event> read(Context c){
   List<Event> list=new ArrayList<>();SharedPreferences s=cfg(c);long now=System.currentTimeMillis();
+  Map<String,List<String>> stops=new HashMap<>();
+  for(Map.Entry<String,?> entry:s.getAll().entrySet()){
+   String k=entry.getKey();int sep=k.indexOf('@');
+   if(k.startsWith("done")&&sep>4&&Boolean.TRUE.equals(entry.getValue()))
+    stops.computeIfAbsent(k.substring(4,sep),id->new ArrayList<>()).add(k.substring(4));
+  }
+  Map<Long,Boolean> singleEvents=new HashMap<>();
   Map<Long,String[]> ids=AuthorMail.ids(c);
   try(Cursor r=Instances.query(c.getContentResolver(),new String[]{Instances.TITLE,Instances.EVENT_LOCATION,Instances.BEGIN,Instances.END,Instances.ALL_DAY,Instances.CALENDAR_DISPLAY_NAME,Instances.EVENT_ID,Instances.STATUS,Instances.SELF_ATTENDEE_STATUS,Instances.VISIBLE,Instances.CALENDAR_ID},now,now+90L*86400000)){
    if(r==null)throw new IllegalStateException();
@@ -89,6 +110,14 @@ public class Sync extends JobService {
     e.done=s.getBoolean("done"+e.key,false);
     boolean explicit=s.getBoolean("include"+e.key,false);
     e.choice=s.getInt("agenda:"+e.key,explicit?1:0);
+    List<String> priorStops=stops.get(Long.toString(r.getLong(6)));
+    if(priorStops!=null)for(String stopped:priorStops){
+     if(stopped.equals(e.key))continue;
+     if(Plan.sameStoppedEvent(stopped,e.key,singleEvents.computeIfAbsent(r.getLong(6),id->standalone(c,id)))){
+      e.movedStops.add(stopped);
+      if(e.choice!=1)e.done=true;
+     }
+    }
     boolean filter=s.getBoolean("timeFilter",true);
     boolean byMail=gm&&AuthorMail.active(c)&&single.isEmpty();
     e.author=byMail?AuthorMail.role(c,ids.get(r.getLong(6)),e.at):Plan.decide(single,saved,prior,filter,e.title);
@@ -131,7 +160,10 @@ public class Sync extends JobService {
   if(fallback&&e.place.isEmpty()){t=0;fallback=false;}
   if(fallback)t=s.getInt("fallback",60);
   // Don't start navigation from a guessed 60-minute trip while a route is being fetched.
-  if(localOnly&&fallback&&s.getBoolean("online",false)&&now>=new Plan(e.at,t,0).leave)return;
+  if(localOnly&&fallback&&s.getBoolean("online",false)&&now>=new Plan(e.at,t,0).leave){
+   if(!same&&!old.isEmpty())Timer.stop(c);
+   return;
+  }
   if(!same)Timer.stop(c);
   if(same&&!s.contains("manual"+e.key)&&!p.getBoolean("fallback",false)&&e.place.equals(p.getString("place",""))&&
      Plan.keepEstimate(p.getBoolean("started",false),p.getInt("travel",0),t,fallback)){

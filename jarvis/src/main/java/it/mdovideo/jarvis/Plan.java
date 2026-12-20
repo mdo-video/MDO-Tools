@@ -130,6 +130,11 @@ class Plan {
  }
  static boolean eligible(long at,long now,boolean done,boolean excluded,boolean include){return at>now&&!done&&(!excluded||include);}
  boolean departing(int phase,long now){return phase!=3&&now>=leave;}
+ static boolean sameStoppedEvent(String previous,String current,boolean standalone){
+  if(previous.equals(current))return true;
+  int sep=current.indexOf('@');
+  return standalone&&sep>0&&previous.startsWith(current.substring(0,sep+1));
+ }
  static boolean retainCurrent(long earliest,long current,int phase,boolean started,boolean provisional){
   // Keep a confirmed drive. During preparation only break ties for the current event.
   return phase==3&&!provisional||earliest==current&&(started||phase>0);

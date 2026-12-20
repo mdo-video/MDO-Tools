@@ -113,7 +113,11 @@ public class Home extends Activity {
   }
   long at=p.getLong("end",0);int minutes=p.getInt("travel",0),phase=p.getInt("phase",0);
   Plan plan=new Plan(at,minutes,p.getInt("prep",0));
-  stage=label("",15);stage.setLetterSpacing(.15f);stage.setGravity(Gravity.CENTER);stage.setPadding(0,dp(26),0,0);
+  String location=p.getString("place","").split(",",2)[0].trim();
+  if(!location.isEmpty()){
+   TextView destination=label(location+" · "+Timer.time(at),16);destination.setTextColor(MINT);destination.setGravity(Gravity.CENTER);destination.setSingleLine(true);destination.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  }
+  stage=label("",15);stage.setLetterSpacing(.15f);stage.setGravity(Gravity.CENTER);stage.setPadding(0,dp(location.isEmpty()?26:5),0,0);
   clock=label("",105);clock.setGravity(Gravity.CENTER);clock.setSingleLine(true);clock.setHorizontallyScrolling(false);clock.setAutoSizeTextTypeUniformWithConfiguration(22,146,1,2);
   clock.setFontFeatureSettings("tnum");clock.setIncludeFontPadding(false);clock.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(134)));
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(1000);box.addView(progress,-1,dp(14));
@@ -252,6 +256,7 @@ public class Home extends Activity {
        TextView address=text(l,e.place,14,GRAY,false);address.setMaxLines(2);address.setEllipsize(android.text.TextUtils.TruncateAt.END);
       }
       String status=Plan.agendaStatus(included,e.done,auto,current,running,phase);
+      if(e.done&&!e.movedStops.isEmpty())status="Fermato · orario modificato";
       if(!included&&!e.done)status+=" · "+(e.choice<0?"Disattivato per questa data":e.reason);
       if(included&&(auto||current)&&!running){
        status+="\n"+(provisional?"Preparazione stimata":"Preparazione")+" · "+date(plan.wake);
@@ -297,7 +302,7 @@ public class Home extends Activity {
  void toggleEvent(Sync.Event e,boolean include){
   if(e.at<=System.currentTimeMillis()){msg("Evento già iniziato");go(1);return;}
   int choice=Plan.timerChoice(include,e.place,e.excluded);
-  SharedPreferences.Editor change=routing.edit().remove("done"+e.key).remove("include"+e.key);
+  SharedPreferences.Editor change=e.clearStop(routing.edit()).remove("include"+e.key);
   if(choice==0)change.remove("agenda:"+e.key);else change.putInt("agenda:"+e.key,choice);
   change.apply();
   if(!Sync.enabled(this))msg("Scelta salvata · automazione disattivata");
@@ -331,7 +336,7 @@ public class Home extends Activity {
   sheet.show();w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(520)),-2);
  }
  void applyRule(Sync.Event e,String code,boolean remember){
-  SharedPreferences.Editor ed=routing.edit().remove("done"+e.key).remove("include"+e.key).remove("agenda:"+e.key).remove("single:"+e.key);
+  SharedPreferences.Editor ed=e.clearStop(routing.edit()).remove("include"+e.key).remove("agenda:"+e.key).remove("single:"+e.key);
   String k=remember?e.rule:"single:"+e.key;
   if(code.isEmpty())ed.remove(k);
   else{
@@ -444,7 +449,7 @@ public class Home extends Activity {
     int t=Integer.parseInt(travel.getText().toString()),m=prep.length()==0?0:Integer.parseInt(prep.getText().toString());
     if(t<0||t>1440||m!=0&&(m<30||m>90)||end<=System.currentTimeMillis())throw new IllegalArgumentException();
     String key=selected.key;
-    routing.edit().remove("include"+key).putInt("manual"+key,t).putInt("prep"+key,m).putInt("agenda:"+key,1).putBoolean("done"+key,false).apply();
+    selected.clearStop(routing.edit()).remove("include"+key).putInt("manual"+key,t).putInt("prep"+key,m).putInt("agenda:"+key,1).putBoolean("done"+key,false).apply();
     if(Sync.enabled(this)){Context app=getApplicationContext();Timer.worker.execute(()->Sync.sync(app));runSync();}
     else{
      Timer.stop(this);Timer.prefs(this).edit().putString("manualEvent",key).putLong("id",System.currentTimeMillis()).putLong("end",end).putInt("travel",t).putInt("prep",m).putString("title",title).putString("place",place).apply();

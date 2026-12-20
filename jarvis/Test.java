@@ -101,6 +101,12 @@ class Test {
     after.waiting(0,after.wake)||!after.waiting(0,after.wake-1)||!Plan.island(-1,after.wake-now).equals("Preparazione tra 14:10"))throw new AssertionError();
   if(new Plan(event,30,0).wake-now!=970000L)throw new AssertionError();
   long midnight=LocalDate.of(2026,12,21).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+  Plan buc=new Plan(midnight+60*Plan.MIN,32,0),franc=new Plan(midnight+80*Plan.MIN,19,0);
+  if(buc.wake!=midnight-17*Plan.MIN||buc.leave!=midnight+13*Plan.MIN||buc.arrival!=midnight+45*Plan.MIN||
+     franc.wake!=midnight+16*Plan.MIN||franc.leave!=midnight+46*Plan.MIN||franc.arrival!=midnight+65*Plan.MIN||
+     !Plan.sameStoppedEvent("7@90","7@60",true)||Plan.sameStoppedEvent("7@90","7@60",false)||
+     Plan.sameStoppedEvent("71@90","7@60",true)||Plan.sameStoppedEvent("8@60","7@60",true))
+    throw new AssertionError("Moved appointments");
   Plan night=new Plan(midnight+90*Plan.MIN,32,0);
   if(night.wake!=midnight+13*Plan.MIN||night.leave!=midnight+43*Plan.MIN||
      night.arrival!=midnight+75*Plan.MIN||!night.waiting(0,midnight-41*Plan.MIN)||
