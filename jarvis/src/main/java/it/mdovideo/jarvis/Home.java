@@ -73,7 +73,7 @@ public class Home extends Activity {
   for(int n=0;n<3;n++){int k=n;chip(nav,names[n],tab==n,()->go(k));}
  }
  String date(long t){return Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM · HH:mm",java.util.Locale.ITALIAN));}
- String state(){java.util.Map<String,?> snapshot=new java.util.TreeMap<>(Timer.prefs(this).getAll());snapshot.remove("islandNext");return snapshot.toString()+Sync.enabled(this)+routing.getBoolean("ambiguous:"+Timer.prefs(this).getString("event",""),false);}
+ String state(){java.util.Map<String,?> snapshot=new java.util.TreeMap<>(Timer.prefs(this).getAll());snapshot.remove("islandNext");return snapshot.toString()+AuthorMail.prefs(this).getLong("updated",0)+Sync.enabled(this)+routing.getBoolean("ambiguous:"+Timer.prefs(this).getString("event",""),false);}
  void home(){
   stamp=state();SharedPreferences p=Timer.prefs(this);
   if(!p.contains("end")){
@@ -186,7 +186,7 @@ public class Home extends Activity {
   LinearLayout system=panel(true);box.addView(system);
   wide(text(system,auto?"Automatica · "+(routing.getBoolean("gm",true)?"GM Calendar":"Tutti i calendari"):"Automazione disattivata",15,auto?MINT:GRAY,true));
   agendaSwitch(system,"Agenda automatica",auto,on->{routing.edit().putBoolean("auto",on).apply();agendaChanged();});
-  if(auto)text(box,"Attivazione automatica per eventi con posizione",13,GRAY,false);
+  if(auto)text(box,AuthorMail.active(this)?"GM Calendar · "+AuthorMail.status(this):"Attivazione automatica per eventi con posizione",13,GRAY,false);
   if(!auto)text(box,"Attiva l’automazione per avviare i timer degli eventi selezionati.",14,GRAY,false);
   agendaStamp=state();agendaNext=Long.MAX_VALUE;
   int seq=revision;
@@ -283,7 +283,7 @@ public class Home extends Activity {
   CheckBox remember=new CheckBox(this);
   remember.setText("Ricorda per questo titolo");remember.setTextColor(WHITE);
   remember.setButtonTintList(android.content.res.ColorStateList.valueOf(MINT));
-  remember.setMinHeight(dp(48));if(!e.rule.isEmpty())body.addView(remember);
+  remember.setMinHeight(dp(48));if(!e.rule.isEmpty()&&!(AuthorMail.active(this)&&"GM Calendar".equalsIgnoreCase(e.cal)))body.addView(remember);
   String[] codes={"M","G","B","X",""};
   String[] names={"Marco","Gaia","Entrambi","Ignora","Filtro automatico"};
   for(int i=0;i<codes.length;i++){
@@ -331,14 +331,26 @@ public class Home extends Activity {
   try{startActivity(new Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()));}
   catch(Exception unavailable){startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()));}
  }
+ @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+  super.onActivityResult(requestCode,resultCode,data);
+  if(requestCode!=AuthorMail.REQUEST)return;
+  if(resultCode!=RESULT_OK||data==null){msg("Collegamento annullato");return;}
+  try{AuthorMail.accept(this,com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));}
+  catch(Exception e){AuthorMail.error(this,e);}
+ }
  void options(){
   label("Impostazioni",26);
   LinearLayout people=card();
   text(people,"Riconoscimento eventi",19,WHITE,true);
-  text(people,"In Agenda tocca il nome per assegnare un evento. Marco ed Entrambi seguono il filtro posizione. Gaia e Ignora escludono il timer. L’interruttore vale per la singola data. Le scelte restano su questo dispositivo.",15,GRAY,false);
+  boolean mail=AuthorMail.active(this);
+  text(people,AuthorMail.status(this),15,mail?MINT:GRAY,true);
+  text(people,"GM Calendar · solo gli eventi creati dal tuo account Google con una posizione. Puoi cambiare la singola data in Agenda. Accesso in sola lettura agli eventi.",14,GRAY,false);
+  chip(people,mail?"Aggiorna autori":"Collega Google Calendar",true,()->AuthorMail.connect(this));
+  if(mail)chip(people,"Disattiva filtro email",false,()->AuthorMail.disconnect(this));
+  if(!mail)text(people,"In Agenda tocca il nome per assegnare un evento. Marco ed Entrambi seguono il filtro posizione. Gaia e Ignora escludono il timer. L’interruttore vale per la singola data. Le scelte restano su questo dispositivo.",15,GRAY,false);
   boolean filter=routing.getBoolean("timeFilter",true);
-  chip(people,filter?"Orario nel titolo → Gaia · attivo":"Orario nel titolo → Gaia · disattivo",filter,()->{routing.edit().putBoolean("timeFilter",!filter).apply();runSync();render();});
-  chip(people,"Regole salvate · "+rules().size(),false,this::manage);
+  if(!mail)chip(people,filter?"Orario nel titolo → Gaia · attivo":"Orario nel titolo → Gaia · disattivo",filter,()->{routing.edit().putBoolean("timeFilter",!filter).apply();runSync();render();});
+  if(!mail)chip(people,"Regole salvate · "+rules().size(),false,this::manage);
   LinearLayout l=card();
   text(l,"Agenda automatica",20,WHITE,true);
   text(l,"Preparazione in base alla partenza",16,WHITE,true);

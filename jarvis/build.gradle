@@ -2,7 +2,9 @@ plugins { id 'com.android.application' version '8.10.1' }
 android {
  namespace 'it.mdovideo.jarvis'
  compileSdk 36
- defaultConfig { minSdk 26; targetSdk 36; applicationId "it.mdovideo.jarvis.store"; versionCode 36; versionName "0.2.32-alpha" }
+ defaultConfig { minSdk 26; targetSdk 36; applicationId "it.mdovideo.jarvis.store"; versionCode 37; versionName "0.2.33-alpha" }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
+
+dependencies { implementation 'com.google.android.gms:play-services-auth:22.0.0' }

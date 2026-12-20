@@ -40,6 +40,7 @@ public class Sync extends JobService {
  }
  static List<Event> read(Context c){
   List<Event> list=new ArrayList<>();SharedPreferences s=cfg(c);long now=System.currentTimeMillis();
+  Map<Long,String[]> ids=AuthorMail.ids(c);
   try(Cursor r=Instances.query(c.getContentResolver(),new String[]{Instances.TITLE,Instances.EVENT_LOCATION,Instances.BEGIN,Instances.END,Instances.ALL_DAY,Instances.CALENDAR_DISPLAY_NAME,Instances.EVENT_ID,Instances.STATUS,Instances.SELF_ATTENDEE_STATUS,Instances.VISIBLE,Instances.CALENDAR_ID},now,now+90L*86400000)){
    if(r==null)throw new IllegalStateException();
    while(r.moveToNext()){
@@ -55,8 +56,10 @@ public class Sync extends JobService {
     boolean explicit=s.getBoolean("include"+e.key,false);
     e.choice=s.getInt("agenda:"+e.key,explicit?1:0);
     boolean filter=s.getBoolean("timeFilter",true);
-    e.author=Plan.decide(single,saved,prior,filter,e.title);
+    boolean byMail=gm&&AuthorMail.active(c)&&single.isEmpty();
+    e.author=byMail?AuthorMail.role(c,ids.get(r.getLong(6)),e.at):Plan.decide(single,saved,prior,filter,e.title);
     e.reason=!single.isEmpty()?"Scelta singola":!saved.isEmpty()?"Regola salvata":!prior.isEmpty()?"Dati precedenti":filter&&Plan.gaia(e.title)?"Orario nel titolo":"Predefinito";
+    if(byMail)e.reason=e.author.equals("?")?"Autore da verificare":e.author.equals("M")?"Email personale":"Email di un altro autore";
     boolean outside=s.getBoolean("gm",true)&&!gm;
     boolean other=outside&&single.isEmpty();
     e.excluded=Plan.excluded(e.title,e.author)||other;
@@ -117,7 +120,7 @@ public class Sync extends JobService {
   return true;
  }
  static void refresh(Context c,boolean job){
-  try{routes(c,job);}finally{sync(c);}
+  try{AuthorMail.refresh(c);routes(c,job);}finally{sync(c);}
  }
  static void routes(Context c){routes(c,false);}
  static void routes(Context c,boolean job){

@@ -51,7 +51,11 @@ class Plan {
  boolean lead(long now){return now>=leadStart()&&now<wake;}
  static boolean usableFix(long age,float accuracy){return age>=0&&age<=10*MIN&&accuracy>0&&accuracy<=500;}
  static String ref(long at,String title){return Long.toString(at/60000,36)+"."+Integer.toUnsignedString(title.trim().hashCode(),36);}
- static boolean excluded(String title,String author){return "G".equals(author)||"X".equals(author)||author.isEmpty()&&gaia(title);}
+ static String mailRole(String account,String email){
+  if(email==null||email.indexOf('@')<1||email.endsWith("@group.calendar.google.com"))return "?";
+  return email.trim().equalsIgnoreCase(account.trim())?"M":"O";
+ }
+ static boolean excluded(String title,String author){return "O".equals(author)||"?".equals(author)||"G".equals(author)||"X".equals(author)||author.isEmpty()&&gaia(title);}
  static String normalized(String title){
   return title.toLowerCase(java.util.Locale.ITALY).replaceAll("\\b(?:[01]?\\d|2[0-3])[:.][0-5]\\d\\b"," ").replaceAll("[\\s\\p{Z}]+"," ").replaceAll("^[ :·–—-]+|[ :·–—-]+$","");
  }

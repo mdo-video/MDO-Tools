@@ -12,6 +12,6 @@ final class Creators {
   return s.getString("api"+ref,s.getString("import"+ref,""));
  }
  static String label(String code){
-  switch(code){case "M":return "Marco";case "G":return "Gaia";case "B":return "Entrambi";case "X":return "Ignora";default:return "Automatico";}
+  switch(code){case "O":return "Altro autore";case "?":return "Da verificare";case "M":return "Marco";case "G":return "Gaia";case "B":return "Entrambi";case "X":return "Ignora";default:return "Automatico";}
  }
 }

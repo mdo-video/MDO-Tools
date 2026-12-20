@@ -36,6 +36,11 @@ class Test {
      !"In coda".equals(Plan.agendaStatus(true,false,true,false,false,0))||
      !"Timer spento".equals(Plan.agendaStatus(false,false,true,true,true,0))||
      !"Fermato".equals(Plan.agendaStatus(false,true,true,false,false,0)))throw new AssertionError("Agenda status");
+  if(!Plan.mailRole("me@example.org","ME@example.org").equals("M")||
+     !Plan.excluded("Cena",Plan.mailRole("me@example.org","other@example.org"))||
+     Plan.excluded("10:30 visita",Plan.mailRole("me@example.org","me@example.org"))||
+     !Plan.excluded("Cena",Plan.mailRole("me@example.org",""))||
+     !Plan.scheduled(t+1,t,false,"",true,1))throw new AssertionError("Email autore");
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();
