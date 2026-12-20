@@ -47,20 +47,32 @@ class Test {
      Plan.timeGuard("Visita",true,"")||
      Plan.scheduled(t+1,t,false,"Roma",guard||Plan.excluded("10:30 visita","M"),0)||
      !Plan.scheduled(t+1,t,false,"Roma",guard,1))throw new AssertionError("Email + orario");
+  Plan demo=new Plan(Plan.demoAppointment(t),Plan.DEMO_TRAVEL,Plan.DEMO_PREP);
+  if(demo.wake!=t||demo.leave-t!=900000||demo.waiting(0,t)||
+     !Plan.island(0,demo.leave-t).equals("Parti tra 15:00")||
+     !Plan.island(0,demo.leave-t-999).equals("Parti tra 15:00")||
+     !Plan.island(0,demo.leave-t-1000).equals("Parti tra 14:59"))throw new AssertionError("Demo 15 minuti");
+  String[] phases={"Preparazione tra","Parti tra","Parti tra","Parti tra","Arrivo tra","Appuntamento tra"};
+  for(int phase=-1;phase<=4;phase++){
+   String label=phases[phase+1];
+   if(!Plan.caption(phase,1).equals(label)||!Plan.expandedStage(phase,1).equals(label)||
+      !Plan.island(phase,1617000).equals(label+" 26:57")||
+      !Plan.ambient(phase,1617000).equals(label+" 27 minuti"))throw new AssertionError(label);
+  }
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();
   if(!Plan.rule(1,"18.10 Psico").equals(Plan.rule(1," PSICO - 9:15 "))||Plan.rule(1,"Dentista").equals(Plan.rule(2,"Dentista"))||!Plan.rule(2,"10:30").isEmpty())throw new AssertionError();
   if(!Plan.decide("M","G","",true,"10:00").equals("M")||!Plan.decide("","G","M",false,"Cena").equals("G")||!Plan.decide("","","",false,"10:00").equals("M"))throw new AssertionError();
   if(Plan.excluded("10:00","B")||!Plan.excluded("Evento","X")||!Plan.decide("","","",true,"18.10 psico").equals("G"))throw new AssertionError();
-  if(!Plan.island(3,2735000).equals("Arrivo tra 45:35")||!Plan.island(1,3844000).equals("Preparati in 1:04:04")||!Plan.island(2,899999).equals("Parti tra 15:00")||!Plan.island(1,-5000).equals("Ritardo +00:05"))throw new AssertionError();
+  if(!Plan.island(3,2735000).equals("Arrivo tra 45:35")||!Plan.island(1,3844000).equals("Parti tra 1:04:04")||!Plan.island(2,899999).equals("Parti tra 15:00")||!Plan.island(1,-5000).equals("Ritardo +00:05"))throw new AssertionError();
   if(!Plan.usableFix(600000,500)||Plan.usableFix(600001,1)||Plan.usableFix(0,501)||Plan.usableFix(-1,20)||Plan.usableFix(10,Float.NaN))throw new AssertionError();
   if(Plan.nextUpdate(1453000,false)!=13020||Plan.nextUpdate(1453000,true)!=1020||Plan.nextUpdate(900000,false)!=60020||Plan.nextUpdate(-1000,false)!=59020)throw new AssertionError();
   for(int m=30;m>=1;m--){
-   String expected="Preparati in "+m+(m==1?" minuto":" minuti");
+   String expected="Parti tra "+m+(m==1?" minuto":" minuti");
    if(!Plan.ambient(0,m*Plan.MIN).equals(expected)||!Plan.ambient(1,(m-1)*Plan.MIN+1).equals(expected))throw new AssertionError();
   }
-  if(!Plan.ambient(-1,1453000).equals("Inizia tra 25 minuti")||!Plan.ambient(3,900000).equals("Arrivo tra 15 minuti")||!Plan.ambient(2,60000).equals("Parti tra 1 minuto")||!Plan.ambient(2,-61000).equals("Ritardo di 1 minuto")||!Plan.ambient(1,0).equals("Parti ora"))throw new AssertionError();
+  if(!Plan.ambient(-1,1453000).equals("Preparazione tra 25 minuti")||!Plan.ambient(3,900000).equals("Arrivo tra 15 minuti")||!Plan.ambient(2,60000).equals("Parti tra 1 minuto")||!Plan.ambient(2,-61000).equals("Ritardo di 1 minuto")||!Plan.ambient(1,0).equals("Parti ora"))throw new AssertionError();
   if(!Plan.island(2,650000).equals("Parti tra 10:50")||Plan.bright(650000,true)==Plan.bright(649250,true)||!Plan.bright(650000,false)||Plan.bright(650000,true)!=Plan.bright(649350,true))throw new AssertionError();
   for(int second=900;second>0;second--){
    long ms=second*1000L;
@@ -73,7 +85,7 @@ class Test {
   long now=event-91*Plan.MIN-10000;
   Plan before=new Plan(event,60,0),after=new Plan(event,32,0);
   if(before.waiting(0,now)||!after.waiting(0,now)||after.wake-now!=850000L||after.leave-after.wake!=30*Plan.MIN||
-    after.waiting(0,after.wake)||!after.waiting(0,after.wake-1)||!Plan.island(-1,after.wake-now).equals("Inizia tra 14:10"))throw new AssertionError();
+    after.waiting(0,after.wake)||!after.waiting(0,after.wake-1)||!Plan.island(-1,after.wake-now).equals("Preparazione tra 14:10"))throw new AssertionError();
   if(new Plan(event,30,0).wake-now!=970000L)throw new AssertionError();
   long midnight=LocalDate.of(2026,12,21).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
   Plan night=new Plan(midnight+90*Plan.MIN,32,0);
@@ -86,14 +98,14 @@ class Test {
     trip.displayPhase(3,trip.arrival-1)!=3||trip.displayPhase(3,trip.arrival)!=4||trip.target(4)!=six||
     new Plan(six,0,0).arrival!=six||new Plan(six,60,0).wake!=six-105*Plan.MIN)throw new AssertionError();
   Plan p=new Plan(t,60,40);
-  if(p.lead(p.wake-1800001)||!p.lead(p.wake-1800000)||!p.lead(p.wake-1)||p.lead(p.wake)||p.target(-1)!=p.wake||!Plan.island(-1,1453000).equals("Inizia tra 24:13"))throw new AssertionError();
+  if(p.lead(p.wake-1800001)||!p.lead(p.wake-1800000)||!p.lead(p.wake-1)||p.lead(p.wake)||p.target(-1)!=p.wake||!Plan.island(-1,1453000).equals("Preparazione tra 24:13"))throw new AssertionError();
   if(p.departing(0,p.leave-1)||!p.departing(0,p.leave)||p.departing(3,p.arrival+1))throw new AssertionError();
   if(!Plan.keepEstimate(false,37,60,true)||!Plan.keepEstimate(true,37,42,false)||!Plan.keepEstimate(true,37,15,false)||Plan.keepEstimate(true,37,43,false)||Plan.keepEstimate(false,37,35,false))throw new AssertionError();
   long preview=p.wake-321000;
   if(!p.lead(preview)||!p.waiting(0,preview)||p.waiting(0,p.wake)||
-     !Plan.expandedStage(-1,p.target(-1)-preview).equals("Inizia tra")||
-     !Plan.island(-1,p.target(-1)-preview).equals("Inizia tra 05:21")||
-     !Plan.expandedStage(0,p.leave-p.wake).equals("Preparazione"))throw new AssertionError();
+     !Plan.expandedStage(-1,p.target(-1)-preview).equals("Preparazione tra")||
+     !Plan.island(-1,p.target(-1)-preview).equals("Preparazione tra 05:21")||
+     !Plan.expandedStage(0,p.leave-p.wake).equals("Parti tra"))throw new AssertionError();
   if(p.wake!=t-115*60000L||p.target(1)!=t-75*Plan.MIN||p.target(2)!=p.leave||p.target(3)!=t-15*Plan.MIN)throw new AssertionError();
   for(int m=0;m<1440;m++){
    long leave=LocalDate.of(2026,12,20).atStartOfDay(ZoneId.systemDefault()).plusMinutes(m).toInstant().toEpochMilli();

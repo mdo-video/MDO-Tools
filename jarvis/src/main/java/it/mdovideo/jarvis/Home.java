@@ -134,7 +134,7 @@ public class Home extends Activity {
   boolean waiting=plan.waiting(ph,now);
   ph=plan.displayPhase(ph,now);
   long target=waiting?plan.wake:plan.target(ph),left=target-now;
-  stage.setText(waiting?"INIZIA TRA":Plan.caption(ph,left).toUpperCase(java.util.Locale.ITALIAN));
+  stage.setText(Plan.caption(waiting?-1:ph,left).toUpperCase(java.util.Locale.ITALIAN));
   long sec=(Math.abs(left)+999)/1000;
   clock.setText((left<0?"+":"")+(sec>=3600?sec/3600+":":"")+String.format(java.util.Locale.ITALY,"%02d:%02d",sec/60%60,sec%60));
   boolean urgent=!waiting&&Plan.red(left);int color=urgent?RED:MINT;
@@ -151,7 +151,7 @@ public class Home extends Activity {
  }
  void demo(){
   if(Timer.prefs(this).contains("end")){msg("C'è già un appuntamento attivo");return;}
-  long now=System.currentTimeMillis();Timer.prefs(this).edit().putLong("id",now).putLong("end",now+(29+Plan.PARKING)*Plan.MIN).putInt("travel",15).putString("title","Prova InTempo").apply();Timer.show(this);go(0);
+  long now=System.currentTimeMillis();Timer.prefs(this).edit().putLong("id",now).putLong("end",Plan.demoAppointment(now)).putInt("travel",Plan.DEMO_TRAVEL).putInt("prep",Plan.DEMO_PREP).putString("title","Prova InTempo").apply();Timer.show(this);go(0);
  }
  int agendaOffset;
  String agendaStamp="";

@@ -37,6 +37,8 @@ class Plan {
  }
  static final long MIN=60000L;
  static final int PARKING=15;
+ static final int DEMO_PREP=15,DEMO_TRAVEL=15;
+ static long demoAppointment(long start){return start+(DEMO_PREP+DEMO_TRAVEL+PARKING)*MIN;}
  final long appointment,arrival,leave,wake;
  int displayPhase(int phase,long now){return phase==3&&arrival<appointment&&now>=arrival?4:phase;}
  Plan(long end,int travel,int prep){
@@ -87,25 +89,28 @@ class Plan {
  }
  static boolean red(long left){return left<=15*MIN;}
  static String expandedStage(int phase,long left){
-  return left<0?"In ritardo":phase<0?"Inizia tra":phase==4?"Parcheggio":phase==3?"In viaggio":phase==2?"Partenza":"Preparazione";
+  return left<0?"In ritardo":caption(phase,left);
  }
- static String caption(int phase,long left){return left<=0?"In ritardo di":phase==4?"Parcheggio":phase==3?"Arrivo tra":phase==2?"Parti tra":"Preparati in";}
+ static String caption(int phase,long left){
+  if(left<0)return "In ritardo di";
+  return phase<0?"Preparazione tra":phase==4?"Appuntamento tra":phase==3?"Arrivo tra":"Parti tra";
+ }
  static long nextUpdate(long left,boolean interactive){
   long period=interactive?1000L:MIN;
   long remainder=Math.floorMod(left,period);
   return (remainder==0?period:remainder)+20;
  }
  static String ambient(int phase,long left){
-  if(left==0)return phase<0?"Inizia ora":phase==4?"Appuntamento ora":phase==3?"Arrivo ora":"Parti ora";
+  if(left==0)return phase<0?"Preparazione ora":phase==4?"Appuntamento ora":phase==3?"Arrivo ora":"Parti ora";
   if(left<0&&left>-MIN)return "Ritardo <1 minuto";
   long minutes=left<0?-left/MIN:(left+MIN-1)/MIN;
-  String label=left<0?"Ritardo di":phase<0?"Inizia tra":caption(phase,left);
+  String label=left<0?"Ritardo di":caption(phase,left);
   return label+" "+minutes+(minutes==1?" minuto":" minuti");
  }
  static String island(int phase,long left){
   long secs=left>0?(left+999)/1000:Math.abs(left)/1000;
   String duration=(secs>=3600?secs/3600+":":"")+String.format(java.util.Locale.ITALY,"%02d:%02d",secs/60%60,secs%60);
-  return (left<0?"Ritardo +":phase<0?"Inizia tra ":phase==4?"Parcheggio ":phase==3?"Arrivo tra ":phase==2?"Parti tra ":"Preparati in ")+duration;
+  return (left<0?"Ritardo +":caption(phase,left)+" ")+duration;
  }
  // A per-occurrence decision overrides location and ownership, never Stop or expiry.
  static String agendaStatus(boolean included,boolean done,boolean auto,boolean current,boolean running,int phase){
