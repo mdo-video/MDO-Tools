@@ -41,9 +41,22 @@ final class Xiaomi {
     .put("islandFirstFloat",false).put("enableFloat",false).put("ticker",title).put("tickerPic",key)
     .put("aodTitle",Plan.ambient(phase,left)).put("aodPic",key).put("param_island",island)
     .put("baseInfo",new JSONObject().put("type",2).put("title",title).put("content",detail));
+   Bundle controls=new Bundle();
+   if(allowed()&&phase>=0&&note.actions!=null&&note.actions.length>0&&note.actions[0].actionIntent!=null){
+    String stopKey="miui.focus.action_stop";
+    String tint=urgent?"#FF515B":"#87F1C0";
+    JSONObject clock=new JSONObject().put("title",digits).put("content",label)
+      .put("subContent",detail).put("picFunction",key).put("colorTitle",tint).put("colorTitleDark",tint);
+    JSONObject stop=new JSONObject().put("type",2).put("actionTitle","Stop").put("action",stopKey);
+    controls.putParcelable(stopKey,new Notification.Action.Builder(Icon.createWithResource(c,R.drawable.jarvis),
+       "Stop",note.actions[0].actionIntent).build());
+    params.remove("baseInfo");
+    params.put("highlightInfo",clock).put("actions",new org.json.JSONArray().put(stop));
+   }
    String data=new JSONObject().put("param_v2",params).toString();
    if(data.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>3072)return;
    Bundle pics=new Bundle();pics.putParcelable(key,Icon.createWithResource(c,R.drawable.jarvis));
+   if(!controls.isEmpty())note.extras.putBundle("miui.focus.actions",controls);
    note.extras.putBundle("miui.focus.pics",pics);
    note.extras.putString("miui.focus.param",data);
    if(allowed()&&Sync.cfg(c).getBoolean("focusOnly",false))note.extras.remove("android.requestPromotedOngoing");
