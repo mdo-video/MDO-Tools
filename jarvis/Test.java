@@ -72,6 +72,11 @@ class Test {
      !Plan.scheduled(t+1,t,false,location,false,back)||Plan.scheduled(t+1,t,true,location,false,back)||
      Plan.scheduled(t+1,t,false,location,true,back)||Plan.timerChoice(true,"",false)!=1||
      Plan.timerChoice(true,location,true)!=1)throw new AssertionError("Restore automatic selection");
+  String townLink=Plan.mapsLink("Roseto degli Abruzzi",true,true);
+  if(!townLink.equals("google.navigation:q=Roseto%20degli%20Abruzzi&mode=d")||
+     !Plan.mapsLink("42.1,14.2",false,true).equals("https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=42.1%2C14.2")||
+     !Plan.mapsLink("Via A & B",true,false).endsWith("Via%20A%20%26%20B&dir_action=navigate")||
+     !Plan.mapsLink("",false,false).isEmpty())throw new AssertionError("Google Maps route");
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();

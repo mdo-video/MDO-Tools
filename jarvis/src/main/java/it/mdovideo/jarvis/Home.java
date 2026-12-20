@@ -131,8 +131,8 @@ public class Home extends Activity {
   if(!Plan.zip(dest).isEmpty()&&!Plan.town(dest).isEmpty()&&Plan.point(dest).isEmpty())
    text(l,"Posizione indicativa · tempo stimato fino alla località",14,GRAY,false);
   if(p.contains("source"))line(l,"Origine",p.getString("source",""));
-  if(p.getInt("meters",0)>0)line(l,"Percorso",String.format(java.util.Locale.ITALY,"%.1f km",p.getInt("meters",0)/1000.0));
-  line(l,"Preparazione",Timer.time(plan.wake)+" · "+((plan.leave-plan.wake)/Plan.MIN)+" min");line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio",minutes+" min");line(l,"Arrivo",Timer.time(plan.arrival));
+  if(p.getInt("meters",0)>0)line(l,"Distanza stimata",String.format(java.util.Locale.ITALY,"%.1f km",p.getInt("meters",0)/1000.0));
+  line(l,"Preparazione",Timer.time(plan.wake)+" · "+((plan.leave-plan.wake)/Plan.MIN)+" min");line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio stimato",minutes+" min");line(l,"Arrivo",Timer.time(plan.arrival));
   if(minutes>0){line(l,"Parcheggio",Plan.PARKING+" min");line(l,"Appuntamento",Timer.time(at));}
   if(phase<3&&p.getBoolean("fallback",false))text(l,dest.isEmpty()?"Luogo assente · viaggio impostato a 0 min":"Stima non confermata · margine provvisorio "+minutes+" min",15,0xffffbf72,true);
   if(p.getString("source","").equals("Manuale")&&!dest.isEmpty()&&!p.getString("event","").isEmpty()&&phase!=3){
@@ -151,7 +151,11 @@ public class Home extends Activity {
     chip(l,ambiguous?"Scegli indirizzo":"Calcola percorso ora",true,()->quickRoute(event,dest));
    }
   }
-  if(!dest.isEmpty())chip(l,"Apri in Maps",false,()->maps(p.getString("destination",dest)));
+  if(!dest.isEmpty()){
+   if(p.getInt("meters",0)>0)text(l,"Stima OSRM senza traffico. Google Maps sceglie il percorso alla partenza.",14,GRAY,false);
+   String target=p.getString("destination",dest);
+   chip(l,phase==3?"Naviga con Google Maps":"Percorso in Google Maps",false,()->Depart.launch(this,target,phase==3));
+  }
   if(!getSystemService(NotificationManager.class).areNotificationsEnabled())button("Notifiche disattivate · Impostazioni",()->go(3));
   if(!Timer.exact(this))button("Orari approssimativi · Impostazioni",()->go(3));
   if(!Sync.enabled(this))button("Attiva agenda automatica",()->go(3));
@@ -443,7 +447,12 @@ public class Home extends Activity {
   if(pr>0)prep.setText(""+pr);
   if(routing.contains("manual"+selected.key))button("Ripristina viaggio automatico",()->{routing.edit().remove("manual"+selected.key).apply();runSync();go(2);});
   button("Ricalcola percorso",()->{if(routing.getBoolean("online",false))route();else msg("Salva prima la partenza");});
-  button("Verifica in Maps",()->maps(place));
+  if(!place.isEmpty())button("Percorso in Google Maps",()->{
+   SharedPreferences active=Timer.prefs(this);
+   boolean same=selected.key.equals(active.getString("event",active.getString("manualEvent","")))&&place.equals(active.getString("place",""));
+   String target=same?active.getString("destination",place):routing.getString("pin:"+selected.cache(this),place);
+   Depart.launch(this,target,false);
+  });
   chip(box,"Salva e includi",true,()->{
    try{
     int t=Integer.parseInt(travel.getText().toString()),m=prep.length()==0?0:Integer.parseInt(prep.getText().toString());
@@ -475,10 +484,6 @@ public class Home extends Activity {
   requested=false;
  }
  void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
- void maps(String where){
-  if(where.isEmpty()){msg("Indirizzo assente");return;}
-  try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+Uri.encode(where))));}catch(Exception e){msg("Maps non disponibile");}
- }
  void enableGps(){
   new AlertDialog.Builder(this).setTitle("Partenza dalla posizione attuale")
    .setMessage("InTempo usa una posizione puntuale per stimare il viaggio e invia le coordinate a OSRM di FOSSGIS, che registra le richieste. Se il GPS manca, usa la partenza salvata. Puoi consentire separatamente la posizione in background.")

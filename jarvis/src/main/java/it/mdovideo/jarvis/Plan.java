@@ -35,6 +35,18 @@ class Plan {
   double lat=Double.parseDouble(pair[0]),lon=Double.parseDouble(pair[1]);
   return Math.abs(lat)<=90&&Math.abs(lon)<=180?lat+","+lon:"";
  }
+ // Only the destination and travel mode go to Maps. Maps chooses the route.
+ static String mapsLink(String destination,boolean navigate,boolean nativeApp){
+  String point=point(destination);
+  String value=point.isEmpty()?destination.trim():point;
+  if(value.isEmpty())return "";
+  String encoded;
+  try{encoded=java.net.URLEncoder.encode(value,"UTF-8").replace("+","%20");}
+  catch(java.io.UnsupportedEncodingException impossible){throw new AssertionError(impossible);}
+  if(navigate&&nativeApp)return "google.navigation:q="+encoded+"&mode=d";
+  return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+encoded+
+    (navigate?"&dir_action=navigate":"");
+ }
  static final long MIN=60000L;
  static final int PARKING=15;
  static final int DEMO_PREP=15,DEMO_TRAVEL=15;

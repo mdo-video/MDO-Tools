@@ -5,13 +5,19 @@ import android.net.Uri;
 import android.os.Bundle;
 public class Depart extends Activity {
  static volatile java.lang.ref.WeakReference<Home> foreground=new java.lang.ref.WeakReference<>(null);
- static Intent route(String where){
-  return new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination="+Uri.encode(where)));
+ static void launch(Activity a,String where,boolean navigate){
+  String link=Plan.mapsLink(where,navigate,true);
+  if(link.isEmpty())return;
+  try{
+   a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link)).setPackage("com.google.android.apps.maps"));
+  }catch(ActivityNotFoundException|SecurityException ex){
+   try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(Plan.mapsLink(where,navigate,false))));}
+   catch(ActivityNotFoundException|SecurityException unavailable){
+    android.widget.Toast.makeText(a,"Google Maps non disponibile",1).show();
+   }
+  }
  }
- static void open(Activity a,String where){
-  try{a.startActivity(route(where).setPackage("com.google.android.apps.maps"));}
-  catch(RuntimeException e){try{a.startActivity(route(where));}catch(RuntimeException ignored){android.widget.Toast.makeText(a,"Maps non disponibile",1).show();}}
- }
+ static void open(Activity a,String where){launch(a,where,true);}
  static void auto(long id){
   Timer.ui.post(()->{
    Home a=foreground.get();
