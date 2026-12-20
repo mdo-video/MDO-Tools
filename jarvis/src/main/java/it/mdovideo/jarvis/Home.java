@@ -390,11 +390,23 @@ public class Home extends Activity {
   chip(row,"Traffico TomTom",false,()->go(5));chip(row,"Simulatore",true,()->go(4));
  }
  @Override public void onBackPressed(){if(tab==4||tab==5)go(2);else super.onBackPressed();}
+ TomTomSetup setup;
+ @Override protected void onDestroy(){
+  if(setup!=null&&setup.isShowing())setup.dismiss();
+  super.onDestroy();
+ }
  void trafficPage(){
   label("Traffico TomTom",26);
   LinearLayout l=card();
   boolean active=!Traffic.key(this).isEmpty();
   text(l,active?"Attivo · TomTom Routing":"Da configurare",19,active?MINT:WHITE,true);
+  if(!active){
+   text(l,"Accedi a MyTomTom con l’email e copia la chiave già disponibile. Usa il piano gratuito senza aggiungere una carta.",15,WHITE,false);
+   chip(l,"Configura qui",true,()->{
+    try{setup=new TomTomSetup(this);setup.show();}
+    catch(RuntimeException e){msg("WebView non disponibile. Usa la configurazione manuale.");}
+   });
+  }
   text(l,"InTempo invia a TomTom le coordinate di partenza e arrivo e l’ora di partenza. Controllo ogni 3 minuti nei 30 minuti prima della preparazione e durante la preparazione, quando Android lo consente. Variazioni da 2 minuti aggiornano il timer. Maps sceglie la strada alla partenza.",15,GRAY,false);
   text(l,"Solo eventi automatici con percorso calcolato. Se il traffico manca resta l’ultima stima disponibile.",14,GRAY,false);
   if(!routing.getBoolean("online",false))text(l,"Attiva il GPS o salva la partenza in Viaggio.",15,0xffffc179,true);
@@ -404,17 +416,19 @@ public class Home extends Activity {
    if(!p.getString("trafficError","").isEmpty())text(l,p.getString("trafficError",""),15,RED,true);
    chip(l,"Disattiva e rimuovi chiave",false,()->{Traffic.disable(this);runSync();go(5);});
   }else{
-   text(l,"Usa il piano gratuito senza aggiungere una carta. Crea una chiave per Routing API, copiala e chiudi la scheda TomTom.",15,WHITE,false);
-   chip(l,"Apri il portale TomTom",false,()->{
-    Intent page=new Intent(Intent.ACTION_VIEW,Uri.parse("https://developer.tomtom.com/user/me/apps"));
+   LinearLayout manual=panel(false);
+   chip(l,"Altri metodi di accesso",false,()->manual.setVisibility(manual.getVisibility()==View.GONE?View.VISIBLE:View.GONE));
+   l.addView(manual);manual.setVisibility(View.GONE);
+   chip(manual,"Apri MyTomTom nel browser",false,()->{
+    Intent page=new Intent(Intent.ACTION_VIEW,Uri.parse(TomTomSetup.KEYS));
     Bundle extras=new Bundle();extras.putBinder("android.support.customtabs.extra.SESSION",null);
     page.putExtras(extras);page.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR",CARD);
     try{startActivity(page);}catch(ActivityNotFoundException ex){msg("Scheda web non disponibile");}
    });
    EditText key=new EditText(this);key.setSingleLine(true);key.setHint("Incolla la chiave TomTom");
-   key.setInputType(129);key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);key.setSaveEnabled(false);l.addView(key);
-   TextView result=text(l,"La chiave resta sul telefono. La verifica usa un percorso di esempio.",14,GRAY,false);
-   TextView verify=chip(l,"Verifica e attiva",true,()->{});
+   key.setInputType(129);key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);key.setSaveEnabled(false);manual.addView(key);
+   TextView result=text(manual,"La chiave resta sul telefono. La verifica usa un percorso di esempio.",14,GRAY,false);
+   TextView verify=chip(manual,"Verifica e attiva",true,()->{});
    verify.setOnClickListener(v->{
     String token=key.getText().toString().trim();
     if(token.isEmpty()){key.setError("Inserisci la chiave");return;}
