@@ -28,6 +28,14 @@ class Test {
      ||!Plan.point("geo:42.123,14.456").equals("42.123,14.456")
      ||!Plan.point("https://www.google.com/maps/search/?api=1&query=42.123%2C14.456").equals("42.123,14.456")
      ||!Plan.point("95.5, 14.456").isEmpty())throw new AssertionError("Destination");
+  if(!"Programmato".equals(Plan.agendaStatus(true,false,true,true,false,0))||
+     !"Preparazione in corso".equals(Plan.agendaStatus(true,false,true,true,true,0))||
+     !"In viaggio".equals(Plan.agendaStatus(true,false,true,true,true,3))||
+     !"Parcheggio in corso".equals(Plan.agendaStatus(true,false,true,true,true,4))||
+     !"In pausa".equals(Plan.agendaStatus(true,false,false,false,false,0))||
+     !"In coda".equals(Plan.agendaStatus(true,false,true,false,false,0))||
+     !"Timer spento".equals(Plan.agendaStatus(false,false,true,true,true,0))||
+     !"Fermato".equals(Plan.agendaStatus(false,true,true,false,false,0)))throw new AssertionError("Agenda status");
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();

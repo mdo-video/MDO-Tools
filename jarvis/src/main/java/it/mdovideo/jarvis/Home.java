@@ -59,7 +59,7 @@ public class Home extends Activity {
   setContentView(root);render();
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
  }
- void go(int n){tab=n;render();}
+ void go(int n){if(n!=1)agendaOffset=0;tab=n;render();}
  void render(){
   revision++;request++;if(pulse!=null){pulse.cancel();pulse=null;}clock=null;
   root.removeAllViews();LinearLayout bar=panel(true);root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
@@ -153,12 +153,42 @@ public class Home extends Activity {
   if(Timer.prefs(this).contains("end")){msg("C'è già un appuntamento attivo");return;}
   long now=System.currentTimeMillis();Timer.prefs(this).edit().putLong("id",now).putLong("end",now+(29+Plan.PARKING)*Plan.MIN).putInt("travel",15).putString("title","Prova InTempo").apply();Timer.show(this);go(0);
  }
+ int agendaOffset;
+ String agendaStamp="";
+ long agendaNext;
+ void wide(View v){v.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));}
+ TextView link(LinearLayout row,String name,Runnable action){
+  TextView v=text(row,name,14,MINT,true);
+  v.setGravity(Gravity.CENTER);v.setMinHeight(dp(48));v.setMinWidth(dp(48));
+  v.setOnClickListener(x->action.run());return v;
+ }
+ void divider(LinearLayout card){
+  View hair=new View(this);hair.setBackgroundColor(0x24ffffff);card.addView(hair,new LinearLayout.LayoutParams(-1,dp(1)));
+ }
+ Switch agendaSwitch(LinearLayout row,String name,boolean checked,java.util.function.Consumer<Boolean> action){
+  Switch sw=new Switch(this);sw.setContentDescription(name);sw.setMinWidth(dp(52));sw.setMinHeight(dp(48));
+  sw.setChecked(checked);
+  int[][] states={{android.R.attr.state_checked},{}};
+  sw.setTrackTintList(new android.content.res.ColorStateList(states,new int[]{0xff39775f,0xff495356}));
+  sw.setThumbTintList(new android.content.res.ColorStateList(states,new int[]{MINT,0xffc9cecf}));
+  row.addView(sw);sw.setOnCheckedChangeListener((v,on)->action.accept(on));return sw;
+ }
+ void refreshAgenda(){
+  agendaOffset=scroll.getScrollY();go(1);
+ }
  void agenda(){
-  label("Agenda",28);
-  if(checkSelfPermission("android.permission.READ_CALENDAR")!=0){button("Consenti accesso al calendario",()->requestPermissions(new String[]{"android.permission.READ_CALENDAR"},2));return;}
-  text(box,Sync.enabled(this)?(routing.getBoolean("gm",true)?"Automatico · GM Calendar":"Automatico · calendari visibili"):"Programmazione manuale",15,MINT,true);
-  text(box,"Solo gli eventi con posizione entrano in automatico. Includi ed Escludi valgono per la singola data.",14,GRAY,false);
-  button("Sincronizza ora",()->{runSync();go(1);});
+  LinearLayout header=panel(true);box.addView(header);
+  wide(text(header,"Agenda",28,WHITE,true));
+  link(header,"↻",()->{runSync();refreshAgenda();}).setTextSize(26);
+  header.getChildAt(1).setContentDescription("Sincronizza agenda");
+  if(checkSelfPermission("android.permission.READ_CALENDAR")!=0){button("Consenti accesso al calendario",()->{requested=true;requestPermissions(new String[]{"android.permission.READ_CALENDAR"},2);});return;}
+  boolean auto=Sync.enabled(this);
+  LinearLayout system=panel(true);box.addView(system);
+  wide(text(system,auto?"Automatica · "+(routing.getBoolean("gm",true)?"GM Calendar":"Tutti i calendari"):"Automazione disattivata",15,auto?MINT:GRAY,true));
+  agendaSwitch(system,"Agenda automatica",auto,on->{routing.edit().putBoolean("auto",on).apply();agendaChanged();});
+  if(auto)text(box,"Attivazione automatica per eventi con posizione",13,GRAY,false);
+  if(!auto)text(box,"Attiva l’automazione per avviare i timer degli eventi selezionati.",14,GRAY,false);
+  agendaStamp=state();agendaNext=Long.MAX_VALUE;
   int seq=revision;
   new Thread(()->{
    try{
@@ -167,31 +197,65 @@ public class Home extends Activity {
      if(seq!=revision||isDestroyed())return;
      if(events.isEmpty())label("Nessun appuntamento nei prossimi 90 giorni.",16);
      int restore=agendaOffset;agendaOffset=0;
-     long until=0;
+     SharedPreferences active=Timer.prefs(this);
+     long until=0,now=System.currentTimeMillis();
      for(Sync.Event e:events){
-      int t=e.duration(this);Plan plan=new Plan(e.at,t<0?(e.place.isEmpty()?0:routing.getInt("fallback",60)):t,routing.getInt("prep"+e.key,0));
-      LinearLayout l=card();text(l,date(e.at),14,MINT,true);text(l,e.title,20,WHITE,true);
-      text(l,e.cal+" · "+(e.done?"Fermato":e.ok()?"Incluso":"Escluso"),14,GRAY,false);
-      text(l,Creators.label(e.author)+" · "+e.reason,14,e.ok()?MINT:GRAY,false);
-      l.setOnLongClickListener(v->{classify(e);return true;});
-      if(!e.place.isEmpty())text(l,e.place,14,GRAY,false);else if(e.choice!=0)text(l,"Senza posizione",14,GRAY,false);
-      if(e.ok()){
-       if(plan.wake<until)text(l,"La preparazione si sovrappone all’impegno precedente",14,0xffffbf72,true);
-       until=Math.max(until,e.until);
-       text(l,"Inizio "+Timer.time(plan.wake)+" · Partenza "+Timer.time(plan.leave)+(plan.arrival<plan.appointment?" · Arrivo "+Timer.time(plan.arrival):"")+(t<0?" · Da verificare":""),14,WHITE,false);
-      }
-      LinearLayout row=panel(true);l.addView(row);
+      boolean current=e.key.equals(active.getString("event",active.getString("manualEvent","")))&&active.getLong("end",0)==e.at;
       boolean included=e.ok();
-      chip(row,included?"Escludi":"Includi",!included,()->toggleEvent(e,!included));
-      chip(row,"Dettagli",false,()->{selected=e;go(2);});
-      chip(row,"Assegna",false,()->classify(e));
+      boolean running=current&&active.getBoolean("started",false);
+      int t=current?active.getInt("travel",0):e.duration(this);
+      boolean provisional=current?active.getBoolean("fallback",false):t<0&&!e.place.isEmpty();
+      if(t<0)t=e.place.isEmpty()?0:routing.getInt("fallback",60);
+      Plan plan=new Plan(e.at,t,current?active.getInt("prep",0):routing.getInt("prep"+e.key,0));
+      int phase=current?plan.displayPhase(active.getInt("phase",0),now):0;
+      agendaNext=Math.min(agendaNext,e.at);
+      if(current&&plan.leadStart()>now)agendaNext=Math.min(agendaNext,plan.leadStart());
+      if(current&&plan.wake>now)agendaNext=Math.min(agendaNext,plan.wake);
+      if(current&&plan.arrival>now)agendaNext=Math.min(agendaNext,plan.arrival);
+      LinearLayout l=card(),top=panel(true);l.addView(top);
+      wide(text(top,date(e.at),15,included?MINT:GRAY,true));
+      agendaSwitch(top,"Timer per "+e.title,included,on->toggleEvent(e,on));
+      TextView name=text(l,e.title,20,WHITE,true);name.setPadding(0,0,0,dp(2));
+      if(!e.place.isEmpty()){
+       TextView address=text(l,e.place,14,GRAY,false);address.setMaxLines(2);address.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      }
+      String status=Plan.agendaStatus(included,e.done,auto,current,running,phase);
+      if(!included&&!e.done)status+=" · "+(e.choice<0?"Scelta manuale":e.reason);
+      if(included&&(auto||current)&&!running){
+       status+="\n"+(provisional?"Preparazione stimata":"Preparazione")+" · "+date(plan.wake);
+      }
+      int tone=!included||!auto&&!current?GRAY:provisional?0xffffc179:MINT;
+      TextView stateLabel=text(l,status,14,tone,true);
+      stateLabel.setBackground(bg(tone==MINT?0xff183c32:tone==GRAY?0xff273033:0xff403323,14));
+      stateLabel.setPadding(dp(10),dp(9),dp(10),dp(9));
+      LinearLayout.LayoutParams badge=new LinearLayout.LayoutParams(-1,-2);badge.setMargins(0,dp(6),0,dp(6));stateLabel.setLayoutParams(badge);
+      if(included&&(auto||current)){
+       if(current&&!running&&!routing.getBoolean("large",false))
+        text(l,plan.lead(now)?"Preavviso in corso":"Preavviso · "+date(plan.leadStart()),13,GRAY,false);
+       LinearLayout times=panel(true);l.addView(times);
+       timeCell(times,"Partenza",Timer.time(plan.leave));
+       timeCell(times,"Viaggio",t+" min");
+       timeCell(times,"Arrivo",Timer.time(plan.arrival));
+       if(provisional)text(l,"Orari provvisori · percorso da verificare",13,0xffffc179,false);
+       if(plan.wake<until)text(l,"Preparazione sovrapposta all’impegno precedente",13,0xffffc179,false);
+       until=Math.max(until,e.until);
+      }
+      divider(l);
+      LinearLayout row=panel(true);l.addView(row);
+      TextView owner=link(row,Creators.label(e.author)+"  ▾",()->classify(e));wide(owner);owner.setGravity(Gravity.CENTER_VERTICAL);
+      owner.setContentDescription("Assegna evento · "+Creators.label(e.author));
+      link(row,"Dettagli  ›",()->{selected=e;go(2);});
      }
      if(restore>0)scroll.post(()->{if(seq==revision)scroll.scrollTo(0,restore);});
     });
-   }catch(Exception ex){runOnUiThread(()->msg("Calendario non disponibile"));}
+   }catch(Exception ex){runOnUiThread(()->{if(seq==revision)msg("Calendario non disponibile");});}
   }).start();
  }
- int agendaOffset;
+ void timeCell(LinearLayout row,String caption,String value){
+  LinearLayout col=panel(false);row.addView(col,new LinearLayout.LayoutParams(0,-2,1));
+  text(col,caption,13,GRAY,false).setPadding(0,dp(6),0,0);
+  text(col,value,17,WHITE,true).setPadding(0,dp(2),0,dp(12));
+ }
  void agendaChanged(){
   agendaOffset=scroll.getScrollY();
   Context app=getApplicationContext();
@@ -203,19 +267,35 @@ public class Home extends Activity {
   if(e.at<=System.currentTimeMillis()){msg("Evento già iniziato");go(1);return;}
   routing.edit().putInt("agenda:"+e.key,include?1:-1)
     .remove("done"+e.key).remove("include"+e.key).apply();
-  msg((include?"Incluso":"Escluso")+(Sync.enabled(this)?"":" · Agenda automatica disattivata"));
+  if(!Sync.enabled(this))msg("Scelta salvata · automazione disattivata");
   agendaChanged();
  }
  void classify(Sync.Event e){
+  Dialog sheet=new Dialog(this);
+  sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+  ScrollView content=new ScrollView(this);
+  LinearLayout body=panel(false);body.setPadding(dp(20),dp(14),dp(20),dp(24));content.addView(body);
+  LinearLayout heading=panel(true);body.addView(heading);
+  wide(text(heading,"Assegna evento",22,WHITE,true));
+  link(heading,"×",sheet::dismiss).setTextSize(26);
+  text(body,e.title,18,WHITE,true);
+  text(body,e.cal+" · "+date(e.at),14,GRAY,false);
+  CheckBox remember=new CheckBox(this);
+  remember.setText("Ricorda per questo titolo");remember.setTextColor(WHITE);
+  remember.setButtonTintList(android.content.res.ColorStateList.valueOf(MINT));
+  remember.setMinHeight(dp(48));if(!e.rule.isEmpty())body.addView(remember);
   String[] codes={"M","G","B","X",""};
-  String[] names={"È mio","È di Gaia","È di entrambi","Ignora","Torna al filtro automatico"};
-  new AlertDialog.Builder(this).setTitle(e.title).setItems(names,(d,i)->{
+  String[] names={"Marco","Gaia","Entrambi","Ignora","Filtro automatico"};
+  for(int i=0;i<codes.length;i++){
    String code=codes[i];
-   if(e.rule.isEmpty()){applyRule(e,code,false);return;}
-   String same=code.isEmpty()?"Elimina regola del titolo":"Ricorda per questo titolo";
-   new AlertDialog.Builder(this).setTitle(names[i]+" · "+e.cal)
-    .setItems(new String[]{"Solo questo evento",same},(a,j)->applyRule(e,code,j==1)).setNegativeButton("Annulla",null).show();
-  }).show();
+   chip(body,names[i],code.equals(e.author),()->{
+    sheet.dismiss();applyRule(e,code,remember.isChecked());
+   });
+  }
+  remember.setOnCheckedChangeListener((btn,on)->((TextView)body.getChildAt(body.getChildCount()-1)).setText(on?"Rimuovi regola del titolo":"Filtro automatico"));
+  sheet.setContentView(content);
+  Window w=sheet.getWindow();w.setBackgroundDrawable(bg(CARD,28));w.setGravity(Gravity.BOTTOM);
+  sheet.show();w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(520)),-2);
  }
  void applyRule(Sync.Event e,String code,boolean remember){
   SharedPreferences.Editor ed=routing.edit().remove("done"+e.key).remove("include"+e.key).remove("agenda:"+e.key).remove("single:"+e.key);
@@ -235,7 +315,7 @@ public class Home extends Activity {
  }
  void manage(){
   java.util.ArrayList<String> keys=rules();
-  if(keys.isEmpty()){msg("In Agenda tocca «Assegna» per ricordare una scelta.");return;}
+  if(keys.isEmpty()){msg("In Agenda tocca il nome della persona per ricordare una scelta.");return;}
   String[] items=new String[keys.size()];
   for(int j=0;j<items.length;j++){
    String k=keys.get(j);items[j]=routing.getString("display:"+k,"")+" · "+Creators.label(routing.getString(k,""));
@@ -255,7 +335,7 @@ public class Home extends Activity {
   label("Impostazioni",26);
   LinearLayout people=card();
   text(people,"Riconoscimento eventi",19,WHITE,true);
-  text(people,"In Agenda scegli Assegna. Marco ed Entrambi seguono il filtro posizione. Gaia e Ignora escludono il timer. Includi ed Escludi hanno la precedenza. Le scelte restano su questo dispositivo.",15,GRAY,false);
+  text(people,"In Agenda tocca il nome per assegnare un evento. Marco ed Entrambi seguono il filtro posizione. Gaia e Ignora escludono il timer. L’interruttore vale per la singola data. Le scelte restano su questo dispositivo.",15,GRAY,false);
   boolean filter=routing.getBoolean("timeFilter",true);
   chip(people,filter?"Orario nel titolo → Gaia · attivo":"Orario nel titolo → Gaia · disattivo",filter,()->{routing.edit().putBoolean("timeFilter",!filter).apply();runSync();render();});
   chip(people,"Regole salvate · "+rules().size(),false,this::manage);
@@ -330,6 +410,8 @@ public class Home extends Activity {
  }
  final Runnable update=new Runnable(){public void run(){
   if(tab==3&&liveStatus!=null&&liveStatus.isAttachedToWindow())liveStatus.setText(Timer.status(Home.this)+Xiaomi.status());
+  if(tab==1&&checkSelfPermission("android.permission.READ_CALENDAR")==0&&
+     (!agendaStamp.equals(state())||System.currentTimeMillis()>=agendaNext))refreshAgenda();
   if(tab==0){if(!state().equals(stamp))render();else tick();}
   h.postDelayed(this,1000);
  }};

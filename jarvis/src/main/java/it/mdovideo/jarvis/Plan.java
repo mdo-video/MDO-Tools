@@ -103,6 +103,13 @@ class Plan {
   return (left<0?"Ritardo +":phase<0?"Inizia tra ":phase==4?"Parcheggio ":phase==3?"Arrivo tra ":phase==2?"Parti tra ":"Preparati in ")+duration;
  }
  // A per-occurrence decision overrides location and ownership, never Stop or expiry.
+ static String agendaStatus(boolean included,boolean done,boolean auto,boolean current,boolean running,int phase){
+  if(done)return "Fermato";
+  if(!included)return "Timer spento";
+  if(current&&running)return phase==4?"Parcheggio in corso":phase==3?"In viaggio":"Preparazione in corso";
+  if(current)return "Programmato";
+  return auto?"In coda":"In pausa";
+ }
  static boolean scheduled(long at,long now,boolean done,String place,boolean filtered,int choice){
   return eligible(at,now,done,choice<0||filtered||place.trim().isEmpty(),choice>0);
  }
