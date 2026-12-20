@@ -2,7 +2,7 @@ plugins { id 'com.android.application' version '8.10.1' }
 android {
  namespace 'it.mdovideo.jarvis'
  compileSdk 36
- defaultConfig { minSdk 26; targetSdk 36; applicationId "it.mdovideo.jarvis.store"; versionCode 29; versionName "0.2.25-alpha" }
+ defaultConfig { minSdk 26; targetSdk 36; applicationId "it.mdovideo.jarvis.store"; versionCode 30; versionName "0.2.26-alpha" }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 

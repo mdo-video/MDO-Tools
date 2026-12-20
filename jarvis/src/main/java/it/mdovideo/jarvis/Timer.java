@@ -194,7 +194,7 @@ public class Timer extends BroadcastReceiver {
  static void display(Context c,SharedPreferences p,Plan plan,int phase,long now,boolean started,boolean refresh){
   NotificationManager nm=c.getSystemService(NotificationManager.class);
   if(!nm.areNotificationsEnabled()){cancelIsland(c);return;}
-  int actionPhase=phase;
+  int actionPhase=p.getInt("phase",0);
   phase=plan.displayPhase(phase,now);
   boolean lead=phase<0;
   if(lead&&!refresh){
@@ -215,7 +215,7 @@ public class Timer extends BroadcastReceiver {
    .setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!late)
    .setOnlyAlertOnce(refresh||started);
   if(lead)b.setTimeoutAfter(target-now).setOnlyAlertOnce(true);
-  else {
+  {
    long id=p.getLong("id",0);
    b.addAction(0,"Stop",action(c,"next"+actionPhase+"-"+id+"-3"));
    if(phase==3&&!p.getString("place","").isEmpty()){
@@ -233,7 +233,7 @@ public class Timer extends BroadcastReceiver {
   if(!refresh){previewId++;nm.cancel(11);}
   Notification note=b.build();
   if(!large&&interactive){
-   String schedule=lead?"Inizio "+time(plan.wake):time(plan.leave);
+   String schedule=time(plan.leave);
    Xiaomi.apply(c,note,title,schedule,time(plan.arrival),phase,target-now,red);
   }
   nm.notify(lead?12:10,note);

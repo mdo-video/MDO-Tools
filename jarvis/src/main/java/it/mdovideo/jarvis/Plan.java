@@ -43,6 +43,9 @@ class Plan {
   return blink&&bright(left,true)?delay-300:delay;
  }
  static boolean red(long left){return left<=15*MIN;}
+ static String expandedStage(int phase,long left){
+  return left<0?"In ritardo":phase<0?"Inizia tra":phase==4?"Parcheggio":phase==3?"In viaggio":phase==2?"Partenza":"Preparazione";
+ }
  static String caption(int phase,long left){return left<=0?"In ritardo di":phase==4?"Parcheggio":phase==3?"Arrivo tra":phase==2?"Parti tra":"Preparati in";}
  static long nextUpdate(long left,boolean interactive){
   long period=interactive?1000L:MIN;
