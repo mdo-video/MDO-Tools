@@ -155,6 +155,7 @@ public class Home extends Activity {
   label("Agenda",28);
   if(checkSelfPermission("android.permission.READ_CALENDAR")!=0){button("Consenti accesso al calendario",()->requestPermissions(new String[]{"android.permission.READ_CALENDAR"},2));return;}
   text(box,Sync.enabled(this)?(routing.getBoolean("gm",true)?"Automatico · GM Calendar":"Automatico · calendari visibili"):"Programmazione manuale",15,MINT,true);
+  text(box,"Solo gli eventi con posizione entrano in automatico. Includi ed Escludi valgono per la singola data.",14,GRAY,false);
   button("Sincronizza ora",()->{runSync();go(1);});
   int seq=revision;
   new Thread(()->{
@@ -163,6 +164,7 @@ public class Home extends Activity {
     runOnUiThread(()->{
      if(seq!=revision||isDestroyed())return;
      if(events.isEmpty())label("Nessun appuntamento nei prossimi 90 giorni.",16);
+     int restore=agendaOffset;agendaOffset=0;
      long until=0;
      for(Sync.Event e:events){
       int t=e.duration(this);Plan plan=new Plan(e.at,t<0?(e.place.isEmpty()?0:routing.getInt("fallback",60)):t,routing.getInt("prep"+e.key,0));
@@ -170,19 +172,37 @@ public class Home extends Activity {
       text(l,e.cal+" · "+(e.done?"Fermato":e.ok()?"Incluso":"Escluso"),14,GRAY,false);
       text(l,Creators.label(e.author)+" · "+e.reason,14,e.ok()?MINT:GRAY,false);
       l.setOnLongClickListener(v->{classify(e);return true;});
-      if(!e.place.isEmpty())text(l,e.place,14,GRAY,false);
+      if(!e.place.isEmpty())text(l,e.place,14,GRAY,false);else if(e.choice!=0)text(l,"Senza posizione",14,GRAY,false);
       if(e.ok()){
        if(plan.wake<until)text(l,"La preparazione si sovrappone all’impegno precedente",14,0xffffbf72,true);
        until=Math.max(until,e.until);
        text(l,"Inizio "+Timer.time(plan.wake)+" · Partenza "+Timer.time(plan.leave)+(plan.arrival<plan.appointment?" · Arrivo "+Timer.time(plan.arrival):"")+(t<0?" · Da verificare":""),14,WHITE,false);
       }
       LinearLayout row=panel(true);l.addView(row);
+      boolean included=e.ok();
+      chip(row,included?"Escludi":"Includi",!included,()->toggleEvent(e,!included));
       chip(row,"Dettagli",false,()->{selected=e;go(2);});
       chip(row,"Assegna",false,()->classify(e));
      }
+     if(restore>0)scroll.post(()->{if(seq==revision)scroll.scrollTo(0,restore);});
     });
    }catch(Exception ex){runOnUiThread(()->msg("Calendario non disponibile"));}
   }).start();
+ }
+ int agendaOffset;
+ void agendaChanged(){
+  agendaOffset=scroll.getScrollY();
+  Context app=getApplicationContext();
+  // Reconcile before waiting for a GPS fix or a queued network lookup.
+  Timer.worker.execute(()->Sync.sync(app));
+  runSync();go(1);
+ }
+ void toggleEvent(Sync.Event e,boolean include){
+  if(e.at<=System.currentTimeMillis()){msg("Evento già iniziato");go(1);return;}
+  routing.edit().putInt("agenda:"+e.key,include?1:-1)
+    .remove("done"+e.key).remove("include"+e.key).apply();
+  msg((include?"Incluso":"Escluso")+(Sync.enabled(this)?"":" · Agenda automatica disattivata"));
+  agendaChanged();
  }
  void classify(Sync.Event e){
   String[] codes={"M","G","B","X",""};
@@ -191,12 +211,12 @@ public class Home extends Activity {
    String code=codes[i];
    if(e.rule.isEmpty()){applyRule(e,code,false);return;}
    String same=code.isEmpty()?"Elimina regola del titolo":"Ricorda per questo titolo";
-   new AlertDialog.Builder(this).setTitle(names[i]).setMessage("La regola vale in "+e.cal+" per «"+Plan.normalized(e.title)+"», anche se cambia l’orario scritto nel titolo. Le eccezioni singole restano valide.")
+   new AlertDialog.Builder(this).setTitle(names[i]+" · "+e.cal)
     .setItems(new String[]{"Solo questo evento",same},(a,j)->applyRule(e,code,j==1)).setNegativeButton("Annulla",null).show();
   }).show();
  }
  void applyRule(Sync.Event e,String code,boolean remember){
-  SharedPreferences.Editor ed=routing.edit().remove("done"+e.key).remove("include"+e.key).remove("single:"+e.key);
+  SharedPreferences.Editor ed=routing.edit().remove("done"+e.key).remove("include"+e.key).remove("agenda:"+e.key).remove("single:"+e.key);
   String k=remember?e.rule:"single:"+e.key;
   if(code.isEmpty())ed.remove(k);
   else{
@@ -204,7 +224,7 @@ public class Home extends Activity {
    if(remember)ed.putString("display:"+k,e.cal+" · "+Plan.normalized(e.title));
   }
   if(remember&&code.isEmpty())ed.remove("display:"+k);
-  ed.apply();runSync();go(1);
+  ed.apply();agendaChanged();
  }
  java.util.ArrayList<String> rules(){
   java.util.ArrayList<String> keys=new java.util.ArrayList<>();
@@ -233,13 +253,13 @@ public class Home extends Activity {
   label("Impostazioni",26);
   LinearLayout people=card();
   text(people,"Riconoscimento eventi",19,WHITE,true);
-  text(people,"In Agenda scegli Assegna. Marco ed Entrambi attivano il timer. Gaia e Ignora lo escludono. Le scelte restano su questo dispositivo.",15,GRAY,false);
+  text(people,"In Agenda scegli Assegna. Marco ed Entrambi seguono il filtro posizione. Gaia e Ignora escludono il timer. Includi ed Escludi hanno la precedenza. Le scelte restano su questo dispositivo.",15,GRAY,false);
   boolean filter=routing.getBoolean("timeFilter",true);
   chip(people,filter?"Orario nel titolo → Gaia · attivo":"Orario nel titolo → Gaia · disattivo",filter,()->{routing.edit().putBoolean("timeFilter",!filter).apply();runSync();render();});
   chip(people,"Regole salvate · "+rules().size(),false,this::manage);
   LinearLayout l=card();
   text(l,"Agenda automatica",20,WHITE,true);
-  text(l,"Eventi con orario nei prossimi 90 giorni. Le tue scelte hanno precedenza sul filtro del titolo.",15,GRAY,false);
+  text(l,"Nei prossimi 90 giorni considero gli eventi con orario e posizione. In Agenda puoi fare eccezioni.",15,GRAY,false);
   boolean active=Sync.enabled(this);
   chip(l,active?"Disattiva automatismo":"Attiva automatismo",!active,()->{
    if(checkSelfPermission("android.permission.READ_CALENDAR")!=0){requested=true;requestPermissions(new String[]{"android.permission.READ_CALENDAR"},2);return;}
@@ -247,7 +267,7 @@ public class Home extends Activity {
   });
   boolean gm=routing.getBoolean("gm",true);
   chip(l,gm?"Solo GM Calendar · cambia":"Tutti i calendari visibili · cambia",false,()->{routing.edit().putBoolean("gm",!gm).apply();runSync();go(3);});
-  text(l,"Se la stima manca uso 60 minuti provvisori, oppure 0 per eventi senza luogo. Avviso sonoro secondo le impostazioni del telefono.",14,GRAY,false);
+  text(l,"Se la stima manca uso 60 minuti provvisori, oppure 0 per eventi inclusi a mano senza luogo. Avviso sonoro secondo le impostazioni del telefono.",14,GRAY,false);
   chip(l,"Configura partenza e percorsi",false,()->go(2));
   if(Build.VERSION.SDK_INT>=31&&!Timer.exact(this))button("Autorizza orari precisi",()->{
    try{startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",Uri.parse("package:"+getPackageName())));}catch(Exception e){msg("Verifica Sveglie e promemoria nelle impostazioni.");}
@@ -292,10 +312,10 @@ public class Home extends Activity {
     int t=Integer.parseInt(travel.getText().toString()),m=prep.length()==0?0:Integer.parseInt(prep.getText().toString());
     if(t<0||t>1440||m!=0&&(m<30||m>90)||end<=System.currentTimeMillis())throw new IllegalArgumentException();
     String key=selected.key;
-    routing.edit().remove("single:"+key).putInt("manual"+key,t).putInt("prep"+key,m).putBoolean("include"+key,true).putBoolean("done"+key,false).apply();
-    if(Sync.enabled(this))runSync();
+    routing.edit().remove("include"+key).putInt("manual"+key,t).putInt("prep"+key,m).putInt("agenda:"+key,1).putBoolean("done"+key,false).apply();
+    if(Sync.enabled(this)){Context app=getApplicationContext();Timer.worker.execute(()->Sync.sync(app));runSync();}
     else{
-     Timer.stop(this);Timer.prefs(this).edit().putLong("id",System.currentTimeMillis()).putLong("end",end).putInt("travel",t).putInt("prep",m).putString("title",title).putString("place",place).apply();
+     Timer.stop(this);Timer.prefs(this).edit().putString("manualEvent",key).putLong("id",System.currentTimeMillis()).putLong("end",end).putInt("travel",t).putInt("prep",m).putString("title",title).putString("place",place).apply();
      Timer.show(this);
     }
     go(0);

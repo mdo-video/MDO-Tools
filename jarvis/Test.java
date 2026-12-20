@@ -11,6 +11,16 @@ class Test {
       !Plan.expandedColor(true,left-700,false).equals("#FF515B")||
       !Plan.expandedColor(false,left-700,true).equals("#87F1C0"))throw new AssertionError();
   }
+  // A location-free reminder must not displace a later journey.
+  if(Plan.scheduled(t+1,t,false,"",false,0)||
+     Plan.scheduled(t+1,t,false,"  ",false,0)||
+     !Plan.scheduled(t+2,t,false,"Bucchianico",false,0)||
+     Plan.scheduled(t+2,t,false,"Bucchianico",false,-1)||
+     !Plan.scheduled(t+2,t,false,"Bucchianico",true,1)||
+     !Plan.scheduled(t+1,t,false,"",false,1)||
+     Plan.scheduled(t+2,t,false,"Bucchianico",true,0)||
+     Plan.scheduled(t+2,t,true,"Bucchianico",false,1)||
+     Plan.scheduled(t,t,false,"Bucchianico",false,1))throw new AssertionError("Agenda");
   long next=t+3600000;
   if(Plan.eligible(t,t-1,true,false,false)||Plan.eligible(t,t,false,false,false)||!Plan.eligible(next,t,false,false,false)||Plan.eligible(next,t,false,true,false)||!Plan.eligible(next,t,false,true,true))throw new AssertionError();
   if(!Plan.excluded("Appuntamento","G")||Plan.excluded("10:30 visita","M")||!Plan.excluded("10:30 visita","")||Plan.excluded("Appuntamento",""))throw new AssertionError();

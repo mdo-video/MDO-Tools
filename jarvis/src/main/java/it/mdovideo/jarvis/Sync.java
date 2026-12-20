@@ -31,12 +31,12 @@ public class Sync extends JobService {
  static volatile String fix="";
  static boolean goodOrigin(){return !fix.isEmpty()&&Origin.good(Origin.last);}
  static class Event{
-  String author="",rule="",reason="",key,title,place,cal;long at,until;boolean excluded,done,include;
+  String author="",rule="",reason="",key,title,place,cal;long at,until;boolean excluded,done;int choice;
   int duration(Context c){SharedPreferences s=cfg(c);return s.getInt("manual"+key,s.getInt(cache(c),-1));}
   boolean gps(Context c){return Origin.active(c)&&goodOrigin()&&!cfg(c).contains("manual"+key);}
   String source(Context c){return cfg(c).contains("manual"+key)?"Manuale":gps(c)?"GPS":"Indirizzo salvato";}
   String cache(Context c){if(gps(c))return "live:"+key+"@"+generation+"@"+place;return "route:"+cfg(c).getString("from","")+"\n"+place;}
-  boolean ok(){return Plan.eligible(at,System.currentTimeMillis(),done,excluded,include);}
+  boolean ok(){return Plan.scheduled(at,System.currentTimeMillis(),done,place,excluded,choice);}
  }
  static List<Event> read(Context c){
   List<Event> list=new ArrayList<>();SharedPreferences s=cfg(c);long now=System.currentTimeMillis();
@@ -53,14 +53,16 @@ public class Sync extends JobService {
     String single=s.getString("single:"+e.key,"");
     e.done=s.getBoolean("done"+e.key,false);
     boolean explicit=s.getBoolean("include"+e.key,false);
-    if(single.isEmpty()&&explicit)single="M";
+    e.choice=s.getInt("agenda:"+e.key,explicit?1:0);
     boolean filter=s.getBoolean("timeFilter",true);
     e.author=Plan.decide(single,saved,prior,filter,e.title);
     e.reason=!single.isEmpty()?"Scelta singola":!saved.isEmpty()?"Regola salvata":!prior.isEmpty()?"Dati precedenti":filter&&Plan.gaia(e.title)?"Orario nel titolo":"Predefinito";
     boolean outside=s.getBoolean("gm",true)&&!gm;
-    e.excluded=Plan.excluded(e.title,e.author)||outside;
-    e.include=!single.isEmpty()&&!Plan.excluded(e.title,single);
-    if(outside&&!e.include)e.reason="Altro calendario";
+    boolean other=outside&&single.isEmpty();
+    e.excluded=Plan.excluded(e.title,e.author)||other;
+    if(e.choice!=0)e.reason="Scelta manuale";
+    else if(e.place.isEmpty())e.reason="Senza posizione";
+    else if(other)e.reason="Altro calendario";
     list.add(e);
    }
   }
@@ -68,7 +70,9 @@ public class Sync extends JobService {
  }
  static synchronized void sync(Context c){
   SharedPreferences p=Timer.prefs(c),s=cfg(c);long now=System.currentTimeMillis();
-  if(p.contains("end")&&(p.getInt("phase",0)==3&&!unresolved(p)||p.getBoolean("started",false)&&p.getLong("end",0)<=now)){Timer.show(c);return;}
+  String current=p.getString("event",p.getString("manualEvent",""));
+  if(!current.isEmpty()&&s.getInt("agenda:"+current,0)<0)Timer.stop(c);
+  if(p.contains("end")&&p.getBoolean("started",false)&&p.getLong("end",0)<=now){Timer.show(c);return;}
   if(p.contains("end")&&p.getLong("end",0)<=now)Timer.stop(c);
   String old=p.getString("event","");
   if(p.contains("end")&&old.isEmpty()){Timer.show(c);return;}
@@ -82,14 +86,16 @@ public class Sync extends JobService {
   }
   if(first==null){Timer.stop(c);return;}
   Event e=first;boolean same=old.equals(e.key);
+  if(same&&p.getInt("phase",0)==3&&!unresolved(p)){Timer.show(c);return;}
   if(!same)Timer.stop(c);
   int t=e.duration(c); boolean fallback=t<0;
-  if(fallback)t=e.place.isEmpty()?0:s.getInt("fallback",60);
+  if(fallback&&e.place.isEmpty()){t=0;fallback=false;}
+  if(fallback)t=s.getInt("fallback",60);
   if(same&&!s.contains("manual"+e.key)&&!p.getBoolean("fallback",false)&&e.place.equals(p.getString("place",""))&&
      Plan.keepEstimate(p.getBoolean("started",false),p.getInt("travel",0),t,fallback)){
    Timer.show(c);return;
   }
-  SharedPreferences.Editor edit=p.edit().putString("source",fallback?"Da verificare":e.source(c)).putInt("meters",fallback||s.contains("manual"+e.key)?0:s.getInt("meters"+e.cache(c),0)).putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
+  SharedPreferences.Editor edit=p.edit().putString("source",fallback?"Da verificare":e.place.isEmpty()?"Manuale":e.source(c)).putInt("meters",fallback||s.contains("manual"+e.key)?0:s.getInt("meters"+e.cache(c),0)).putString("event",e.key).putLong("end",e.at).putString("title",e.title).putString("place",e.place)
     .putInt("prep",s.getInt("prep"+e.key,0)).putInt("travel",t).putBoolean("fallback",fallback);
   if(!same)edit.putLong("id",now);
   if(same&&unresolved(p)&&!fallback&&now<new Plan(e.at,t,0).leave)edit.putInt("phase",0);

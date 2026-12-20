@@ -67,6 +67,10 @@ class Plan {
   String duration=(secs>=3600?secs/3600+":":"")+String.format(java.util.Locale.ITALY,"%02d:%02d",secs/60%60,secs%60);
   return (left<0?"Ritardo +":phase<0?"Inizia tra ":phase==4?"Parcheggio ":phase==3?"Arrivo tra ":phase==2?"Parti tra ":"Preparati in ")+duration;
  }
+ // A per-occurrence decision overrides location and ownership, never Stop or expiry.
+ static boolean scheduled(long at,long now,boolean done,String place,boolean filtered,int choice){
+  return eligible(at,now,done,choice<0||filtered||place.trim().isEmpty(),choice>0);
+ }
  static boolean eligible(long at,long now,boolean done,boolean excluded,boolean include){return at>now&&!done&&(!excluded||include);}
  boolean departing(int phase,long now){return phase!=3&&now>=leave;}
  static boolean keepEstimate(boolean started,int previous,int current,boolean missing){
