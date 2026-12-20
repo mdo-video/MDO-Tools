@@ -99,7 +99,7 @@ public class Home extends Activity {
    text(l,"Posizione indicativa · tempo stimato fino alla località",14,GRAY,false);
   if(p.contains("source"))line(l,"Origine",p.getString("source",""));
   if(p.getInt("meters",0)>0)line(l,"Percorso",String.format(java.util.Locale.ITALY,"%.1f km",p.getInt("meters",0)/1000.0));
-  line(l,"Preparazione",Timer.time(plan.wake));line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio",minutes+" min");line(l,"Arrivo",Timer.time(plan.arrival));
+  line(l,"Preparazione",Timer.time(plan.wake)+" · "+((plan.leave-plan.wake)/Plan.MIN)+" min");line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio",minutes+" min");line(l,"Arrivo",Timer.time(plan.arrival));
   if(minutes>0){line(l,"Parcheggio",Plan.PARKING+" min");line(l,"Appuntamento",Timer.time(at));}
   if(phase<3&&p.getBoolean("fallback",false))text(l,dest.isEmpty()?"Luogo assente · viaggio impostato a 0 min":"Stima non confermata · margine provvisorio "+minutes+" min",15,0xffffbf72,true);
   if(p.getString("source","").equals("Manuale")&&!dest.isEmpty()&&!p.getString("event","").isEmpty()&&phase!=3){
@@ -261,6 +261,10 @@ public class Home extends Activity {
   chip(people,"Regole salvate · "+rules().size(),false,this::manage);
   LinearLayout l=card();
   text(l,"Agenda automatica",20,WHITE,true);
+  text(l,"Preparazione in base alla partenza",16,WHITE,true);
+  line(l,"04:00 – 07:59","90 min");
+  line(l,"08:00 – 14:59","50 min");
+  line(l,"15:00 – 03:59","30 min");
   text(l,"Nei prossimi 90 giorni considero gli eventi con orario e posizione. In Agenda puoi fare eccezioni.",15,GRAY,false);
   boolean active=Sync.enabled(this);
   chip(l,active?"Disattiva automatismo":"Attiva automatismo",!active,()->{

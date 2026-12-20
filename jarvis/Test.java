@@ -50,11 +50,17 @@ class Test {
       !Plan.islandColor(false,ms,true).equals("#FFFFFF"))throw new AssertionError();
   }
   long event=LocalDate.of(2026,12,20).atTime(4,30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-  long now=event-151*Plan.MIN-10000;
+  // The 03:43 departure falls in the 30-minute night window.
+  long now=event-91*Plan.MIN-10000;
   Plan before=new Plan(event,60,0),after=new Plan(event,32,0);
-  if(before.waiting(0,now)||!after.waiting(0,now)||after.wake-now!=850000L||after.leave-after.wake!=90*Plan.MIN||
+  if(before.waiting(0,now)||!after.waiting(0,now)||after.wake-now!=850000L||after.leave-after.wake!=30*Plan.MIN||
     after.waiting(0,after.wake)||!after.waiting(0,after.wake-1)||!Plan.island(-1,after.wake-now).equals("Inizia tra 14:10"))throw new AssertionError();
   if(new Plan(event,30,0).wake-now!=970000L)throw new AssertionError();
+  long midnight=LocalDate.of(2026,12,21).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+  Plan night=new Plan(midnight+90*Plan.MIN,32,0);
+  if(night.wake!=midnight+13*Plan.MIN||night.leave!=midnight+43*Plan.MIN||
+     night.arrival!=midnight+75*Plan.MIN||!night.waiting(0,midnight-41*Plan.MIN)||
+     new Plan(night.appointment,32,90).wake!=midnight-47*Plan.MIN)throw new AssertionError("Night departure");
   long six=LocalDate.of(2026,12,20).atTime(18,0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
   Plan trip=new Plan(six,30,0);
   if(trip.appointment!=six||trip.arrival!=six-15*Plan.MIN||trip.leave!=six-45*Plan.MIN||trip.wake!=six-75*Plan.MIN||
@@ -70,10 +76,10 @@ class Test {
      !Plan.island(-1,p.target(-1)-preview).equals("Inizia tra 05:21")||
      !Plan.expandedStage(0,p.leave-p.wake).equals("Preparazione"))throw new AssertionError();
   if(p.wake!=t-115*60000L||p.target(1)!=t-75*Plan.MIN||p.target(2)!=p.leave||p.target(3)!=t-15*Plan.MIN)throw new AssertionError();
-  for(int m:new int[]{0,479,480,899,900,1439}){
+  for(int m=0;m<1440;m++){
    long leave=LocalDate.of(2026,12,20).atStartOfDay(ZoneId.systemDefault()).plusMinutes(m).toInstant().toEpochMilli();
    Plan slot=new Plan(leave+52*Plan.MIN,37,0);
-   if(slot.wake!=leave-(m<480?90:m<900?50:30)*Plan.MIN)throw new AssertionError();
+   if(slot.wake!=leave-(m<240?30:m<480?90:m<900?50:30)*Plan.MIN)throw new AssertionError();
   }
   if(new Plan(t,120,0).wake!=t-225*60000L)throw new AssertionError();
  }

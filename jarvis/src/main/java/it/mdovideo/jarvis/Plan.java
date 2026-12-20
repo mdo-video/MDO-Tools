@@ -42,7 +42,8 @@ class Plan {
  Plan(long end,int travel,int prep){
   appointment=end; arrival=end-(travel>0?PARKING*MIN:0); leave=arrival-travel*MIN;
   int hour=Instant.ofEpochMilli(leave).atZone(ZoneId.systemDefault()).getHour();
-  int automatic=hour<8?90:hour<15?50:30;
+  // Select by local departure time, including the night interval across midnight.
+  int automatic=hour<4||hour>=15?30:hour<8?90:50;
   wake=leave-(prep==0?automatic:prep)*MIN;
  }
  long leadStart(){return wake-30*MIN;}
