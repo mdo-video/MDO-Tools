@@ -27,50 +27,125 @@ public class Home extends Activity {
  android.graphics.drawable.GradientDrawable bg(int color,int radius){
   android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
  }
+ int primary,toolsParent=2;
+ android.graphics.drawable.GradientDrawable surface(int fill,int radius){
+  android.graphics.drawable.GradientDrawable d=bg(fill,radius);d.setStroke(dp(1),0x1cffffff);return d;
+ }
+ android.graphics.drawable.Drawable touch(int color,int radius){
+  return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),surface(color,radius),null);
+ }
+ android.graphics.drawable.Drawable glyph(int res,int color,int size){
+  android.graphics.drawable.Drawable d=getDrawable(res).mutate();d.setTint(color);d.setBounds(0,0,dp(size),dp(size));return d;
+ }
+ void mark(TextView t,int res){
+  t.setCompoundDrawablesRelative(glyph(res,MINT,20),null,null,null);t.setCompoundDrawablePadding(dp(10));
+ }
+ ImageButton icon(LinearLayout row,int res,String name,Runnable action){
+  ImageButton b=new ImageButton(this);b.setImageDrawable(glyph(res,MINT,22));b.setContentDescription(name);
+  b.setBackground(touch(0xff172426,24));b.setOnClickListener(v->action.run());row.addView(b,dp(46),dp(46));return b;
+ }
+ EditText input(){
+  EditText e=new EditText(this);e.setTextColor(WHITE);e.setHintTextColor(GRAY);e.setTextSize(16);
+  e.setBackground(surface(0xff10191b,16));e.setPadding(dp(14),dp(12),dp(14),dp(12));e.setMinHeight(dp(52));
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));e.setLayoutParams(lp);
+  e.setOnFocusChangeListener((v,focus)->{android.graphics.drawable.GradientDrawable d=surface(0xff10191b,16);if(focus)d.setStroke(dp(1),MINT);v.setBackground(d);});
+  return e;
+ }
+ void toggle(LinearLayout group,String title,boolean on,Runnable action){
+  LinearLayout row=panel(true);group.addView(row);wide(text(row,title,15,WHITE,true));
+  agendaSwitch(row,title,on,b->action.run());
+ }
+ void back(){go(tab==4||tab==5?toolsParent:primary);}
+ void navigation(){
+  LinearLayout nav=panel(true);nav.setBackground(surface(0xff131d1f,32));nav.setPadding(dp(4),dp(4),dp(4),dp(4));
+  root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
+  String[] names={"Home","Agenda","Viaggio"};int[] icons={R.drawable.fl_home,R.drawable.fl_calendar,R.drawable.fl_car};
+  for(int n=0;n<3;n++){
+   int k=n;boolean current=tab==n;
+   TextView t=text(nav,names[n],12,current?MINT:GRAY,true);wide(t);
+   t.setGravity(Gravity.CENTER);t.setPadding(0,dp(5),0,dp(5));t.setMinHeight(dp(48));t.setSelected(current);
+   t.setCompoundDrawables(null,glyph(icons[n],current?MINT:GRAY,20),null,null);t.setCompoundDrawablePadding(dp(2));
+   t.setBackground(current?touch(0xff203f36,26):new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x20ffffff),null,bg(WHITE,26)));
+   t.setOnClickListener(v->{if(tab==k)scroll.smoothScrollTo(0,0);else go(k);});
+  }
+ }
+ class Pages extends ScrollView {
+  float startX,startY;boolean swipe;
+  Pages(){super(Home.this);setVerticalScrollBarEnabled(false);}
+  public boolean dispatchTouchEvent(MotionEvent e){
+   int a=e.getActionMasked();
+   if(a==MotionEvent.ACTION_DOWN){startX=e.getX();startY=e.getY();swipe=tab<3&&startX>dp(28)&&startX<getWidth()-dp(28);}
+   if(e.getPointerCount()>1||Math.abs(e.getY()-startY)>dp(32))swipe=false;
+   if(swipe&&a==MotionEvent.ACTION_UP&&Math.abs(e.getX()-startX)>dp(88)){
+    int to=tab+(e.getX()<startX?1:-1);
+    if(to>=0&&to<3){
+     MotionEvent stop=MotionEvent.obtain(e);stop.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(stop);stop.recycle();
+     post(()->{if(scroll==this)go(to);});return true;
+    }
+   }
+   return super.dispatchTouchEvent(e);
+  }
+ }
  LinearLayout panel(boolean row){
   LinearLayout l=new LinearLayout(this);l.setOrientation(row?0:1);l.setGravity(Gravity.CENTER_VERTICAL);return l;
  }
  TextView text(LinearLayout parent,String value,int size,int color,boolean bold){
   TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(6),0,dp(6));
-  t.setTypeface(Typeface.create("sans-serif",bold?1:0));parent.addView(t);return t;
+  t.setTypeface(Typeface.create(bold&&size<20?"sans-serif-medium":"sans-serif",bold&&size>=20?1:0));t.setFontFeatureSettings("tnum");t.setLineSpacing(0,1.06f);parent.addView(t);return t;
  }
  TextView label(String t,int size){return text(box,t,size,WHITE,size>=20);}
  TextView chip(LinearLayout l,String value,boolean on,Runnable click){
   TextView b=text(l,value,14,on?0xff082019:WHITE,true);
-  b.setBackground(bg(on?MINT:0xff273033,26));b.setGravity(Gravity.CENTER);b.setMinHeight(dp(48));b.setPadding(dp(6),dp(4),dp(6),dp(4));
+  boolean danger=value.startsWith("Disattiva e rimuovi")||value.startsWith("Dimentica")||value.equals("Rimuovi");
+  if(danger)b.setTextColor(0xffffa3a8);
+  b.setBackground(touch(danger?0xff40232b:on?MINT:0xff243033,24));b.setGravity(Gravity.CENTER);b.setMinHeight(dp(48));b.setPadding(dp(6),dp(4),dp(6),dp(4));
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(l.getOrientation()==0?0:-1,-2,l.getOrientation()==0?1:0);lp.setMargins(dp(3),dp(5),dp(3),dp(5));b.setLayoutParams(lp);
   b.setOnClickListener(v->click.run());return b;
  }
  void button(String t,Runnable r){chip(box,t,false,r);}
  LinearLayout card(){
-  LinearLayout l=panel(false);l.setBackground(bg(CARD,26));l.setPadding(dp(18),dp(12),dp(18),dp(14));
+  LinearLayout l=panel(false);l.setBackground(surface(CARD,24));l.setPadding(dp(18),dp(12),dp(18),dp(14));
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(12),0,dp(8));box.addView(l,lp);return l;
  }
  void line(LinearLayout l,String name,String value){
-  LinearLayout r=panel(true);l.addView(r);text(r,name,15,GRAY,false).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));text(r,value,17,WHITE,true);
+  LinearLayout r=panel(true);l.addView(r);TextView key=text(r,name,14,GRAY,false);wide(key);
+  int res=name.startsWith("Partenza")?R.drawable.fl_go:name.startsWith("Viaggio")||name.startsWith("Distanza")?R.drawable.fl_car:name.equals("Origine")?R.drawable.fl_pin:name.equals("Arrivo")?R.drawable.fl_flag:name.equals("Parcheggio")?R.drawable.fl_park:name.equals("Appuntamento")?R.drawable.fl_calendar:R.drawable.fl_clock;
+  mark(key,res);TextView val=text(r,value,16,WHITE,true);val.setMaxWidth(dp(156));val.setGravity(Gravity.END);
  }
  EditText field(String hint){
-  EditText e=new EditText(this);e.setInputType(2);e.setHint(hint);e.setTextColor(WHITE);e.setTextSize(16);box.addView(e);return e;
+  EditText e=input();e.setInputType(2);e.setHint(hint);e.setTextColor(WHITE);e.setTextSize(16);box.addView(e);return e;
  }
  public void onCreate(Bundle bundle){
   super.onCreate(bundle);
-  Creators.migrate(this);routing=Sync.cfg(this);root=panel(false);root.setBackgroundColor(0xff090f11);
-  root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft()+dp(16),i.getSystemWindowInsetTop()+dp(8),i.getSystemWindowInsetRight()+dp(16),i.getSystemWindowInsetBottom()+dp(8));return i;});
-  setContentView(root);if(bundle!=null&&bundle.getInt("page")==5)tab=5;render();
+  Creators.migrate(this);routing=Sync.cfg(this);root=panel(false);root.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff102323,0xff090f11,0xff080e10}));
+  root.setOnApplyWindowInsetsListener((v,i)->{int pad=Math.max(dp(14),(v.getWidth()-dp(640))/2);v.setPadding(i.getSystemWindowInsetLeft()+pad,i.getSystemWindowInsetTop()+dp(6),i.getSystemWindowInsetRight()+pad,i.getSystemWindowInsetBottom()+dp(6));return i;});
+  root.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,j)->{if(c-a!=g-e)v.requestApplyInsets();});
+  if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->{if(tab>=3)back();else moveTaskToBack(true);});
+  setContentView(root);if(bundle!=null){tab=bundle.getInt("page",0);primary=bundle.getInt("primary",0);toolsParent=bundle.getInt("parent",2);}render();
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
  }
- void go(int n){if(n!=1)agendaOffset=0;tab=n;render();}
+ void go(int n){
+  int from=tab;if(n!=1)agendaOffset=0;
+  if(n<3)primary=n;
+  if((n==4||n==5)&&from<4)toolsParent=from;
+  tab=n;render();
+  if(from!=n&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+   box.setTranslationX(dp(16)*(n>from?1:-1));box.setAlpha(.65f);box.animate().translationX(0).alpha(1).setDuration(175).start();
+  }
+ }
  void render(){
+  int savedY=scroll!=null&&scroll.getTag()!=null&&(int)scroll.getTag()==tab&&tab!=1?scroll.getScrollY():0;
   revision++;request++;if(pulse!=null){pulse.cancel();pulse=null;}clock=null;
   root.removeAllViews();LinearLayout bar=panel(true);root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
-  ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.jarvis);bar.addView(logo,dp(42),dp(42));
-  text(bar,"  InTempo",25,WHITE,true).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-  TextView settings=text(bar," ⚙ ",26,MINT,false);settings.setContentDescription("Impostazioni");settings.setOnClickListener(v->go(3));
-  scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));box=panel(false);box.setGravity(Gravity.TOP);scroll.addView(box);
+  bar.setPadding(0,0,0,dp(6));
+  if(tab>=3)icon(bar,R.drawable.fl_back,"Indietro",this::back);
+  else{ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.jarvis);bar.addView(logo,dp(40),dp(40));}
+  TextView heading=text(bar,"InTempo",23,WHITE,true);wide(heading);heading.setPadding(dp(10),0,0,0);
+  if(tab!=3)icon(bar,R.drawable.fl_settings,"Impostazioni",()->go(3));
+  scroll=new Pages();scroll.setTag(tab);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));box=panel(false);box.setGravity(Gravity.TOP);scroll.addView(box);
   if(tab==0)home();else if(tab==1)agenda();else if(tab==2)trip();else if(tab==4)new Lab(this);else if(tab==5)trafficPage();else options();
-  LinearLayout nav=panel(true);nav.setBackground(bg(CARD,32));nav.setPadding(dp(4),0,dp(4),0);root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
-  String[] names={"Home","Agenda","Viaggio"};
-  for(int n=0;n<3;n++){int k=n;chip(nav,names[n],tab==n,()->go(k));}
+  navigation();
+  ScrollView page=scroll;if(savedY>0)page.post(()->page.scrollTo(0,savedY));
  }
  String date(long t){return Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM · HH:mm",java.util.Locale.ITALIAN));}
  String state(){java.util.Map<String,?> snapshot=new java.util.TreeMap<>(Timer.prefs(this).getAll());snapshot.remove("islandNext");return snapshot.toString()+AuthorMail.prefs(this).getLong("updated",0)+Sync.enabled(this)+routing.getBoolean("ambiguous:"+Timer.prefs(this).getString("event",""),false);}
@@ -124,14 +199,16 @@ public class Home extends Activity {
   if(phase==3||System.currentTimeMillis()>=plan.leadStart()){
    String key="next"+phase+"-"+p.getLong("id",0)+"-3";
    TextView stop=chip(box,"Stop",false,()->send(key));
-   stop.setBackground(bg(0xffcb2338,32));stop.setTextColor(Color.WHITE);stop.setTypeface(Typeface.DEFAULT_BOLD);
+   stop.setBackground(touch(0xffc51b38,24));stop.setTextColor(Color.WHITE);stop.setTypeface(Typeface.DEFAULT_BOLD);
   }
-  LinearLayout l=card();text(l,p.getString("title",""),22,WHITE,true);text(l,date(at),15,GRAY,false);
+  LinearLayout l=card();mark(text(l,p.getString("title",""),22,WHITE,true),R.drawable.fl_calendar);text(l,date(at),15,GRAY,false);
   String dest=p.getString("place","");if(!dest.isEmpty())text(l,dest,15,GRAY,false);
   if(!Plan.zip(dest).isEmpty()&&!Plan.town(dest).isEmpty()&&Plan.point(dest).isEmpty())
    text(l,"Posizione indicativa · tempo stimato fino alla località",14,GRAY,false);
+  divider(l);
   if(p.contains("source"))line(l,"Origine",p.getString("source",""));
   if(p.getInt("meters",0)>0)line(l,"Distanza stimata",String.format(java.util.Locale.ITALY,"%.1f km",p.getInt("meters",0)/1000.0));
+  divider(l);
   line(l,"Preparazione",Timer.time(plan.wake)+" · "+((plan.leave-plan.wake)/Plan.MIN)+" min");line(l,"Partenza",Timer.time(plan.leave));line(l,"Viaggio stimato",minutes+" min");line(l,"Arrivo",Timer.time(plan.arrival));
   if(minutes>0){line(l,"Parcheggio",Plan.PARKING+" min");line(l,"Appuntamento",Timer.time(at));}
   if(phase<3&&p.getBoolean("fallback",false))text(l,dest.isEmpty()?"Luogo assente · viaggio impostato a 0 min":"Stima non confermata · margine provvisorio "+minutes+" min",15,0xffffbf72,true);
@@ -179,7 +256,7 @@ public class Home extends Activity {
   long sec=(Math.abs(left)+999)/1000;
   clock.setText((left<0?"+":"")+(sec>=3600?sec/3600+":":"")+String.format(java.util.Locale.ITALY,"%02d:%02d",sec/60%60,sec%60));
   boolean urgent=!waiting&&Plan.red(left);int color=urgent?RED:MINT;
-  clock.setTextColor(color);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
+  clock.setTextColor(color);clock.setShadowLayer(dp(9),0,0,(color&0xffffff)|0x33000000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
   long span=ph==4?plan.appointment-plan.arrival:ph==3?plan.arrival-plan.leave:plan.leave-plan.wake;
   progress.setProgress(waiting?0:(int)Math.max(0,Math.min(1000,left*1000/Math.max(1,span))));
   if(urgent&&pulse==null&&android.animation.ValueAnimator.areAnimatorsEnabled()){
@@ -223,15 +300,15 @@ public class Home extends Activity {
  void agenda(){
   LinearLayout header=panel(true);box.addView(header);
   wide(text(header,"Agenda",28,WHITE,true));
-  link(header,"↻",()->{runSync();refreshAgenda();}).setTextSize(26);
+  icon(header,R.drawable.fl_sync,"Sincronizza agenda",()->{runSync();refreshAgenda();});
   header.getChildAt(1).setContentDescription("Sincronizza agenda");
   if(checkSelfPermission("android.permission.READ_CALENDAR")!=0){button("Consenti accesso al calendario",()->{requested=true;requestPermissions(new String[]{"android.permission.READ_CALENDAR"},2);});return;}
   boolean auto=Sync.enabled(this);
-  LinearLayout system=panel(true);box.addView(system);
+  LinearLayout autoCard=card(),system=panel(true);autoCard.addView(system);
   wide(text(system,auto?"Automatica · "+(routing.getBoolean("gm",true)?"GM Calendar":"Tutti i calendari"):"Automazione disattivata",15,auto?MINT:GRAY,true));
   agendaSwitch(system,"Agenda automatica",auto,on->{routing.edit().putBoolean("auto",on).apply();agendaChanged();});
-  if(auto)text(box,AuthorMail.active(this)?"GM Calendar · "+AuthorMail.status(this):"Attivazione automatica per eventi con posizione",13,GRAY,false);
-  if(!auto)text(box,"Attiva l’automazione per avviare i timer degli eventi selezionati.",14,GRAY,false);
+  if(auto)text(autoCard,AuthorMail.active(this)?"GM Calendar · "+AuthorMail.status(this):"Attivazione automatica per eventi con posizione",13,GRAY,false);
+  if(!auto)text(autoCard,"Attiva l’automazione per avviare i timer degli eventi selezionati.",14,GRAY,false);
   agendaVersion=Sync.agendaVersion.get();agendaStamp=state();agendaNext=Long.MAX_VALUE;
   int seq=revision;
   new Thread(()->{
@@ -257,7 +334,7 @@ public class Home extends Activity {
       if(current&&plan.wake>now)agendaNext=Math.min(agendaNext,plan.wake);
       if(current&&plan.arrival>now)agendaNext=Math.min(agendaNext,plan.arrival);
       LinearLayout l=card(),top=panel(true);l.addView(top);
-      wide(text(top,date(e.at),15,included?MINT:GRAY,true));
+      if(current)l.setBackground(surface(0xff162e2a,24));TextView when=text(top,date(e.at),15,included?MINT:GRAY,true);wide(when);mark(when,R.drawable.fl_calendar);
       agendaSwitch(top,"Timer per "+e.title,included,on->toggleEvent(e,on));
       TextView name=text(l,e.title,20,WHITE,true);name.setPadding(0,0,0,dp(2));
       if(!e.place.isEmpty()){
@@ -339,9 +416,7 @@ public class Home extends Activity {
    });
   }
   remember.setOnCheckedChangeListener((btn,on)->((TextView)body.getChildAt(body.getChildCount()-1)).setText(on?"Rimuovi regola del titolo":"Filtro automatico"));
-  sheet.setContentView(content);
-  Window w=sheet.getWindow();w.setBackgroundDrawable(bg(CARD,28));w.setGravity(Gravity.BOTTOM);
-  sheet.show();w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(520)),-2);
+  FluidSheet.present(this,sheet,content);
  }
  void applyRule(Sync.Event e,String code,boolean remember){
   SharedPreferences.Editor ed=e.clearStop(routing.edit()).remove("include"+e.key).remove("agenda:"+e.key).remove("single:"+e.key);
@@ -366,9 +441,9 @@ public class Home extends Activity {
   for(int j=0;j<items.length;j++){
    String k=keys.get(j);items[j]=routing.getString("display:"+k,"")+" · "+Creators.label(routing.getString(k,""));
   }
-  new AlertDialog.Builder(this).setTitle("Regole salvate").setItems(items,(d,i)->{
+  new FluidSheet(this).setTitle("Regole salvate").setItems(items,(d,i)->{
    String k=keys.get(i);
-   new AlertDialog.Builder(this).setTitle("Rimuovere questa regola?").setMessage(items[i]).setNegativeButton("Annulla",null)
+   new FluidSheet(this).setTitle("Rimuovere questa regola?").setMessage(items[i]).setNegativeButton("Annulla",null)
     .setPositiveButton("Rimuovi",(b,j)->{routing.edit().remove(k).remove("display:"+k).apply();runSync();render();}).show();
   }).show();
  }
@@ -384,31 +459,34 @@ public class Home extends Activity {
   try{AuthorMail.accept(this,com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));}
   catch(Exception e){AuthorMail.error(this,e);}
  }
- @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("page",tab);}
+ @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("page",tab);out.putInt("primary",primary);out.putInt("parent",toolsParent);}
  void trafficLinks(){
   LinearLayout row=panel(true);box.addView(row);
-  chip(row,"Traffico TomTom",false,()->go(5));chip(row,"Simulatore",true,()->go(4));
+  chip(row,"Traffico TomTom",!Traffic.key(this).isEmpty(),()->go(5));chip(row,"Simulatore",false,()->go(4));
  }
- @Override public void onBackPressed(){if(tab==4||tab==5)go(2);else super.onBackPressed();}
+ @Override public void onBackPressed(){if(tab>=3)back();else super.onBackPressed();}
  TomTomSetup setup;
  @Override protected void onDestroy(){
   if(setup!=null&&setup.isShowing())setup.dismiss();
   super.onDestroy();
  }
  void trafficPage(){
-  label("Traffico TomTom",26);
+  label("Traffico TomTom",28);
   LinearLayout l=card();
   boolean active=!Traffic.key(this).isEmpty();
   text(l,active?"Attivo · TomTom Routing":"Da configurare",19,active?MINT:WHITE,true);
   if(!active){
+   text(l,"Con l’attivazione TomTom riceve origine, destinazione e ora di partenza.",14,GRAY,false);
    text(l,"Accedi a MyTomTom con l’email e copia la chiave già disponibile. Usa il piano gratuito senza aggiungere una carta.",15,WHITE,false);
    chip(l,"Configura qui",true,()->{
     try{setup=new TomTomSetup(this);setup.show();}
     catch(RuntimeException e){msg("WebView non disponibile. Usa la configurazione manuale.");}
    });
   }
-  text(l,"InTempo invia a TomTom le coordinate di partenza e arrivo e l’ora di partenza. Controllo ogni 3 minuti nei 30 minuti prima della preparazione e durante la preparazione, quando Android lo consente. Variazioni da 2 minuti aggiornano il timer. Maps sceglie la strada alla partenza.",15,GRAY,false);
-  text(l,"Solo eventi automatici con percorso calcolato. Se il traffico manca resta l’ultima stima disponibile.",14,GRAY,false);
+  divider(l);
+  line(l,"Controllo traffico","Ogni 3 min");
+  line(l,"Soglia di variazione","2 min");
+  text(l,"Controlli da 30 minuti prima della preparazione fino alla partenza, quando Android lo consente. Solo per eventi automatici con percorso calcolato.",14,GRAY,false);
   if(!routing.getBoolean("online",false))text(l,"Attiva il GPS o salva la partenza in Viaggio.",15,0xffffc179,true);
   if(active){
    SharedPreferences p=Timer.prefs(this);
@@ -425,7 +503,7 @@ public class Home extends Activity {
     page.putExtras(extras);page.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR",CARD);
     try{startActivity(page);}catch(ActivityNotFoundException ex){msg("Scheda web non disponibile");}
    });
-   EditText key=new EditText(this);key.setSingleLine(true);key.setHint("Incolla la chiave TomTom");
+   EditText key=input();key.setSingleLine(true);key.setHint("Incolla la chiave TomTom");
    key.setInputType(129);key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);key.setSaveEnabled(false);manual.addView(key);
    TextView result=text(manual,"La chiave resta sul telefono. La verifica usa un percorso di esempio.",14,GRAY,false);
    TextView verify=chip(manual,"Verifica e attiva",true,()->{});
@@ -445,13 +523,18 @@ public class Home extends Activity {
    });
   }
   int used=Traffic.settings(this).getInt("used-"+YearMonth.now(ZoneOffset.UTC),0);
-  text(l,"Richieste del mese su questo dispositivo · "+used+" / 15.000",13,GRAY,false);
+  LinearLayout quota=card();
+  text(quota,"Richieste del mese",19,WHITE,true);
+  text(quota,used+" / 15.000 su questo dispositivo",15,MINT,true);
+  ProgressBar meter=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+  meter.setMax(15000);meter.setProgress(used);quota.addView(meter,-1,dp(14));
+  text(quota,"InTempo invia a TomTom le coordinate di partenza e arrivo e l’ora di partenza. Se il traffico manca resta l’ultima stima. Maps sceglie il percorso alla partenza.",14,GRAY,false);
   button("Apri simulatore",()->go(4));
  }
  void options(){
-  label("Impostazioni",26);trafficLinks();
+  label("Impostazioni",28);trafficLinks();
   LinearLayout people=card();
-  text(people,"Riconoscimento eventi",19,WHITE,true);
+  mark(text(people,"Riconoscimento eventi",20,WHITE,true),R.drawable.fl_calendar);
   boolean mail=AuthorMail.active(this);
   text(people,AuthorMail.status(this),15,mail?MINT:GRAY,true);
   text(people,"GM Calendar · solo gli eventi creati dal tuo account Google con una posizione. Puoi cambiare la singola data in Agenda. Accesso in sola lettura agli eventi.",14,GRAY,false);
@@ -460,18 +543,18 @@ public class Home extends Activity {
   if(!mail)text(people,"In Agenda tocca il nome per assegnare un evento. Marco ed Entrambi seguono il filtro posizione. Gaia e Ignora escludono il timer. L’interruttore vale per la singola data. Le scelte restano su questo dispositivo.",15,GRAY,false);
   boolean filter=routing.getBoolean("timeFilter",true);
   if(mail)text(people,"Il filtro orario vale anche per gli eventi creati da te. Puoi includere una singola data in Agenda.",14,GRAY,false);
-  chip(people,filter?"Escludi orari nel titolo · attivo":"Escludi orari nel titolo · disattivo",filter,()->{routing.edit().putBoolean("timeFilter",!filter).apply();runSync();render();});
+  toggle(people,"Escludi orari nel titolo",filter,()->{routing.edit().putBoolean("timeFilter",!filter).apply();runSync();render();});
   if(!mail)chip(people,"Regole salvate · "+rules().size(),false,this::manage);
   LinearLayout l=card();
-  text(l,"Agenda automatica",20,WHITE,true);
+  mark(text(l,"Agenda automatica",20,WHITE,true),R.drawable.fl_clock);
   text(l,"Preparazione in base alla partenza",16,WHITE,true);
   line(l,"04:00 – 07:59","90 min");
   line(l,"08:00 – 14:59","50 min");
   line(l,"15:00 – 03:59","30 min");
   text(l,"Nei prossimi 90 giorni considero gli eventi con orario e posizione. In Agenda puoi fare eccezioni.",15,GRAY,false);
   boolean active=Sync.enabled(this);
-  chip(l,active?"Disattiva automatismo":"Attiva automatismo",!active,()->{
-   if(checkSelfPermission("android.permission.READ_CALENDAR")!=0){requested=true;requestPermissions(new String[]{"android.permission.READ_CALENDAR"},2);return;}
+  toggle(l,"Automazione",active,()->{
+   if(checkSelfPermission("android.permission.READ_CALENDAR")!=0){render();requested=true;requestPermissions(new String[]{"android.permission.READ_CALENDAR"},2);return;}
    routing.edit().putBoolean("auto",!active).apply();runSync();go(3);
   });
   boolean gm=routing.getBoolean("gm",true);
@@ -482,34 +565,35 @@ public class Home extends Activity {
    try{startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",Uri.parse("package:"+getPackageName())));}catch(Exception e){msg("Verifica Sveglie e promemoria nelle impostazioni.");}
   });
   boolean large=routing.getBoolean("large",false);
-  text(l,"Notifica",16,WHITE,true);
-  chip(l,"HyperIsland",!large,()->{Timer.mode(this,false);go(3);});
-  chip(l,"Timer grande",large,()->{Timer.mode(this,true);go(3);});
+  l=card();mark(text(l,"Notifiche",20,WHITE,true),R.drawable.fl_bell);
+  LinearLayout modes=panel(true);l.addView(modes);
+  chip(modes,"HyperIsland",!large,()->{Timer.mode(this,false);go(3);});
+  chip(modes,"Timer grande",large,()->{Timer.mode(this,true);go(3);});
   if(large)text(l,"Timer grande disattiva HyperIsland. Il timer nella Home resta grande in entrambe le modalità.",14,GRAY,false);
   else{
    Timer.worker.execute(()->Xiaomi.check(getApplicationContext()));
    liveStatus=text(l,Timer.status(this)+Xiaomi.status(),14,MINT,false);
    chip(l,Timer.prefs(this).getBoolean("started",false)?"Ripristina HyperIsland":"Prova HyperIsland · 60 s",false,()->{Timer.preview(this);msg("Controlla la barra di stato nella Home del telefono");});
    boolean only=routing.getBoolean("focusOnly",false);
-   chip(l,only?"Solo Xiaomi Focus · attivo":"Prova solo Xiaomi Focus",only,()->{
-    if(!only&&!Xiaomi.allowed()){msg("Serve Xiaomi Focus autorizzato con protocollo 3 o superiore.");return;}
+   toggle(l,"Solo Xiaomi Focus",only,()->{
+    if(!only&&!Xiaomi.allowed()){render();msg("Serve Xiaomi Focus autorizzato con protocollo 3 o superiore.");return;}
     Sync.cfg(this).edit().putBoolean("focusOnly",!only).apply();
     Timer.mode(this,false);go(3);
    });
    text(l,"Se il timer sparisce, disattiva Solo Xiaomi Focus per ripristinare Live Updates. Usa il pulsante di prova da 60 secondi.",14,GRAY,false);
    chip(l,"Autorizzazioni Live Updates",false,this::liveSettings);
   }
-  button("Notifiche di InTempo",()->startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName())));
+  chip(l,"Notifiche di InTempo",false,()->startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName())));
   button("Prova il timer · ultimi 15 minuti",this::demo);
  }
  void trip(){
   label("Viaggio",28);trafficLinks();
   if(selected!=null&&selected.at<=System.currentTimeMillis())selected=null;
   if(selected==null){end=0;place="";button("Scegli evento in Agenda",()->go(1));}
-  else{end=selected.at;place=selected.place;title=selected.title;label(title+" · "+date(end),18);label(place,15);}
-  travel=new EditText(this);travel.setInputType(2);travel.setHint("Minuti in auto");configure();
+  else{end=selected.at;place=selected.place;title=selected.title;LinearLayout chosenEvent=card();mark(text(chosenEvent,title,20,WHITE,true),R.drawable.fl_calendar);text(chosenEvent,date(end),15,MINT,true);text(chosenEvent,place,15,GRAY,false);}
+  travel=input();travel.setInputType(2);travel.setHint("Minuti in auto");configure();
   if(selected==null)return;
-  box.addView(travel);prep=field("Preparazione 30–90 min · vuoto per auto");
+  LinearLayout manualTimes=card();mark(text(manualTimes,"Tempi manuali",20,WHITE,true),R.drawable.fl_clock);text(manualTimes,"Viaggio in minuti",14,GRAY,false);manualTimes.addView(travel);text(manualTimes,"Preparazione · da 30 a 90 minuti",14,GRAY,false);prep=input();prep.setInputType(2);prep.setHint("Automatica");manualTimes.addView(prep);
   int minutes=selected.duration(this),pr=routing.getInt("prep"+selected.key,0);
   if(minutes>=0)travel.setText(""+minutes);else if(routing.getBoolean("online",false))route();
   if(pr>0)prep.setText(""+pr);
@@ -553,7 +637,7 @@ public class Home extends Activity {
  }
  void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  void enableGps(){
-  new AlertDialog.Builder(this).setTitle("Partenza dalla posizione attuale")
+  new FluidSheet(this).setTitle("Partenza dalla posizione attuale")
    .setMessage("InTempo usa una posizione puntuale per stimare il viaggio e invia le coordinate a OSRM di FOSSGIS, che registra le richieste. Se il GPS manca, usa la partenza salvata. Puoi consentire separatamente la posizione in background.")
    .setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,i)->{
     if(!Origin.allowed(this))requestPermissions(new String[]{Origin.fine,Origin.coarse},71);
@@ -562,10 +646,10 @@ public class Home extends Activity {
  }
  void configure(){
   LinearLayout gpsCard=card();
-  text(gpsCard,"Punto di partenza",18,WHITE,true);
+  mark(text(gpsCard,"Punto di partenza",20,WHITE,true),R.drawable.fl_pin);
   text(gpsCard,Origin.active(this)?Origin.background(this)?"GPS anche in background":"GPS con app aperta":"Usa la posizione del telefono per calcolare il viaggio.",14,GRAY,false);
-  chip(gpsCard,Origin.active(this)?"Disattiva GPS":"Attiva GPS",!Origin.active(this),()->{
-   if(!Origin.active(this)){enableGps();return;}
+  toggle(gpsCard,"Usa il GPS",Origin.active(this),()->{
+   if(!Origin.active(this)){render();enableGps();return;}
    routing.edit().putBoolean("gps",false).putBoolean("online",!routing.getString("from","").isEmpty()).apply();Origin.last=null;runSync();render();
   });
   if(Origin.active(this)&&!Origin.background(this))chip(gpsCard,"Posizione → Consenti sempre",false,()->{
@@ -573,21 +657,22 @@ public class Home extends Activity {
    else startActivity(new Intent("android.settings.APPLICATION_DETAILS_SETTINGS",Uri.parse("package:"+getPackageName())));
   });
   routing=getSharedPreferences("routing",0);
-  origin=new EditText(this);origin.setHint("Partenza abituale · via, civico e città");origin.setSingleLine();
-  origin.setText(routing.getString("from",""));box.addView(origin);
+  LinearLayout saved=card();mark(text(saved,"Partenza abituale",20,WHITE,true),R.drawable.fl_home);
+  origin=input();origin.setHint("Via, civico e città");origin.setSingleLine();
+  origin.setText(routing.getString("from",""));saved.addView(origin);
   origin.addTextChangedListener(new android.text.TextWatcher(){
    public void beforeTextChanged(CharSequence s,int a,int b,int c){}
    public void onTextChanged(CharSequence s,int a,int b,int c){}
    public void afterTextChanged(android.text.Editable s){request++;travel.setText("");details.setText("Salva la nuova partenza per ricalcolare.");}
   });
-  button("Salva partenza e attiva stima auto",()->{
+  chip(saved,"Salva e attiva la stima",true,()->{
    String from=origin.getText().toString().trim();
    if(from.isEmpty()){msg("Inserisci la partenza");return;}
-   new AlertDialog.Builder(this).setTitle("Calcolo automatico in auto")
+   new FluidSheet(this).setTitle("Calcolo automatico in auto")
     .setMessage("La partenza resta sul dispositivo. Anche in background per gli eventi inclusi, Android cerca gli indirizzi e invia le due coordinate al servizio OSRM di FOSSGIS, che registra le richieste. Puoi disattivare il calcolo cancellando la partenza salvata.")
     .setNegativeButton("Annulla",null).setPositiveButton("Attiva",(d,i)->{routing.edit().putString("from",from).putBoolean("online",true).apply();route();runSync();}).show();
   });
-  button("Dimentica partenza",()->{SharedPreferences.Editor editor=routing.edit().remove("from").putBoolean("online",Origin.active(this));for(String k:routing.getAll().keySet())if(k.startsWith("start:route:")||k.startsWith("pin:route:")||k.startsWith("retry2:route:")||k.startsWith("route:")||k.startsWith("retryroute:")||k.startsWith("metersroute:"))editor.remove(k);editor.apply();runSync();origin.setText("");details.setText("Indirizzo rimosso");});
+  chip(saved,"Dimentica partenza",false,()->{SharedPreferences.Editor editor=routing.edit().remove("from").putBoolean("online",Origin.active(this));for(String k:routing.getAll().keySet())if(k.startsWith("start:route:")||k.startsWith("pin:route:")||k.startsWith("retry2:route:")||k.startsWith("route:")||k.startsWith("retryroute:")||k.startsWith("metersroute:"))editor.remove(k);editor.apply();runSync();origin.setText("");details.setText("Indirizzo rimosso");});
   details=label("",15);details.setTextColor(0xff84e4cf);
   label("OSRM · © OpenStreetMap contributors · https://www.openstreetmap.org/copyright",12).setAutoLinkMask(1);
  }
@@ -601,7 +686,7 @@ public class Home extends Activity {
      if(Sync.samePlace(list)){done.accept(list.get(0));return;}
      String[] lines=new String[list.size()];
      for(int j=0;j<lines.length;j++)lines[j]=list.get(j).getAddressLine(0)+"\n"+Route.pin(list.get(j));
-     new AlertDialog.Builder(this).setTitle(kind+" · scegli indirizzo").setItems(lines,(d,k)->{if(current(id))done.accept(list.get(k));}).setOnCancelListener(d->fail(id)).show();
+     new FluidSheet(this).setTitle(kind+" · scegli indirizzo").setItems(lines,(d,k)->{if(current(id))done.accept(list.get(k));}).setOnCancelListener(d->fail(id)).show();
     });
    }catch(Exception e){runOnUiThread(()->fail(id));}
   }).start();

@@ -25,7 +25,7 @@ final class TomTomSetup extends Dialog {
    v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
   });
   setContentView(root);
-  LinearLayout row=h.panel(true);root.addView(row);
+  LinearLayout row=h.panel(true);row.setPadding(h.dp(6),0,h.dp(6),0);root.addView(row);
   h.chip(row,"Chiudi",false,this::dismiss);
   h.chip(row,"Le mie chiavi",false,()->web.loadUrl(KEYS));
   h.chip(row,"Ricarica",false,()->web.reload());
@@ -42,9 +42,10 @@ final class TomTomSetup extends Dialog {
   s.setUseWideViewPort(true);s.setLoadWithOverviewMode(true);
   web.setWebChromeClient(new WebChromeClient());
   root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
-  message=h.text(root,"Accedi con email e copia «My first API key». Se serve, tocca Le mie chiavi.",14,WHITE,false);
+  LinearLayout footer=h.panel(false);footer.setBackground(h.surface(CARD,22));footer.setPadding(h.dp(8),0,h.dp(8),h.dp(6));root.addView(footer);
+  message=h.text(footer,"Accedi con email e copia «My first API key». Se serve, tocca Le mie chiavi.",14,WHITE,false);
   message.setPadding(h.dp(16),h.dp(6),h.dp(16),h.dp(6));
-  activate=h.chip(root,"Incolla, verifica e attiva",true,this::paste);
+  activate=h.chip(footer,"Incolla, verifica e attiva",true,this::paste);
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
     if(!r.isForMainFrame()||allowed(r.getUrl()))return false;

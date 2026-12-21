@@ -20,17 +20,18 @@ final class Lab {
   base=copy?p.getInt("travel",0):36;
   prep=copy?p.getInt("prep",0):0;
   parking=Plan.PARKING;
-  h.label("Simulatore",27);
+  h.label("Simulatore",28);
   h.text(h.box,copy?"Copia di «"+p.getString("title","")+"»":"Esempio · viaggio in auto",15,MINT,true);
   h.text(h.box,"Solo prova · Nessun avviso, modifica al calendario o richiesta a TomTom.",14,GRAY,false);
   build();
  }
  void build(){
   LinearLayout result=h.card();
-  h.text(result,"PARTENZA SIMULATA",13,GRAY,true);
+  result.setBackground(h.surface(0xff142e29,24));h.mark(h.text(result,"Partenza simulata",18,WHITE,true),R.drawable.fl_go);
   LinearLayout top=h.panel(true);result.addView(top);
   departure=h.text(top,"",36,MINT,true);h.wide(departure);
   shift=h.text(top,"",15,WHITE,true);
+  h.divider(result);
   status=h.text(result,"",17,WHITE,true);
   summary=h.text(result,"",15,GRAY,false);
   LinearLayout controls=h.card();
@@ -39,9 +40,11 @@ final class Lab {
   LinearLayout quick=h.panel(true);controls.addView(quick);
   SeekBar change=(SeekBar)controls.getChildAt(1);
   for(int n:new int[]{-10,0,10,30})h.chip(quick,n==0?"Base":n>0?"+"+n:"−10",false,()->change.setProgress(range+n));
-  slider(controls,"Viaggio base",1,Math.max(180,base),base,v->base=v,v->v+" min");
-  slider(controls,"Parcheggio",0,60,parking,v->parking=v,v->v+" min");
-  slider(controls,"Preparazione",0,Math.max(120,prep),prep,v->prep=v,v->v==0?"Auto":v+" min");
+  LinearLayout times=h.card();h.mark(h.text(times,"Durate",19,WHITE,true),R.drawable.fl_clock);
+  slider(times,"Viaggio base",1,Math.max(180,base),base,v->base=v,v->v+" min");
+  slider(times,"Parcheggio",0,60,parking,v->parking=v,v->v+" min");
+  slider(times,"Preparazione",0,Math.max(120,prep),prep,v->prep=v,v->v==0?"Auto":v+" min");
+  controls=h.card();h.mark(h.text(controls,"Orari",19,WHITE,true),R.drawable.fl_calendar);
   long start=now;
   slider(controls,"Orologio di prova",-120,Math.max(180,(int)Math.min(1440,(end-now)/Plan.MIN+15)),0,v->now=start+v*Plan.MIN,v->Timer.time(now));
   h.chip(controls,"Cambia ora appuntamento",false,()->{
@@ -50,14 +53,14 @@ final class Lab {
     end=z.withHour(hour).withMinute(min).withSecond(0).toInstant().toEpochMilli();draw();
    },z.getHour(),z.getMinute(),true).show();
   });
-  h.chip(controls,"Ripristina simulazione",false,()->h.go(4));draw();
+  h.chip(h.box,"Ripristina simulazione",false,()->h.go(4));draw();
  }
  void slider(LinearLayout card,String name,int min,int max,int value,java.util.function.IntConsumer set,java.util.function.IntFunction<String> format){
   LinearLayout row=h.panel(true);card.addView(row);h.wide(h.text(row,name,15,WHITE,true));
   TextView val=h.text(row,"",15,MINT,true);
   SeekBar bar=new SeekBar(h);bar.setMax(max-min);bar.setProgress(value-min);bar.setContentDescription(name);
   bar.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));bar.setThumbTintList(android.content.res.ColorStateList.valueOf(MINT));
-  card.addView(bar,new LinearLayout.LayoutParams(-1,h.dp(44)));
+  card.addView(bar,new LinearLayout.LayoutParams(-1,h.dp(48)));
   labels.add(()->val.setText(format.apply(min+bar.getProgress())));
   bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
    public void onProgressChanged(SeekBar s,int v,boolean user){set.accept(min+v);draw();}

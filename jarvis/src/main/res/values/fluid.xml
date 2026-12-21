@@ -1,0 +1,14 @@
+<resources>
+<style name="Fluid" parent="android:style/Theme.Material.NoActionBar">
+ <item name="android:windowBackground">#080F10</item>
+ <item name="android:colorAccent">#87F1C0</item>
+ <item name="android:colorControlActivated">#87F1C0</item>
+ <item name="android:textColorLink">#87F1C0</item>
+ <item name="android:timePickerDialogTheme">@style/FluidTime</item>
+</style>
+<style name="FluidTime" parent="android:style/Theme.Material.Dialog.Alert">
+ <item name="android:colorAccent">#87F1C0</item>
+ <item name="android:colorControlActivated">#33866B</item>
+ <item name="android:windowBackground">@drawable/fl_sheet</item>
+</style>
+</resources>
